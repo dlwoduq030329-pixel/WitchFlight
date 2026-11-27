@@ -1979,26 +1979,44 @@ public partial class Player : NetworkBehaviour, IAfterRender, IBeforeAllTicks, I
         victim = null;
         float range = Mathf.Max(0.1f, stats.range);
         float radius = Mathf.Max(0f, stats.hitscanRadius);
-        int count = radius > 0f
-            ? Physics.SphereCastNonAlloc(origin, radius, direction, instantShotHits, range, lockObstructionMask, QueryTriggerInteraction.Ignore)
-            : Physics.RaycastNonAlloc(origin, direction, instantShotHits, range, lockObstructionMask, QueryTriggerInteraction.Ignore);
+        // Walls use the aim line. Aim assistance widens character hits only.
+        int count = Physics.RaycastNonAlloc(origin, direction, instantShotHits, range, lockObstructionMask, QueryTriggerInteraction.Ignore);
         RaycastHit[] hits = instantShotHits;
         while (count == hits.Length)
         {
-            // Retain expanded buffers for subsequent beam ticks and casts.
             instantShotHits = hits = new RaycastHit[hits.Length * 2];
-            count = radius > 0f
-                ? Physics.SphereCastNonAlloc(origin, radius, direction, hits, range, lockObstructionMask, QueryTriggerInteraction.Ignore)
-                : Physics.RaycastNonAlloc(origin, direction, hits, range, lockObstructionMask, QueryTriggerInteraction.Ignore);
+            count = Physics.RaycastNonAlloc(origin, direction, hits, range, lockObstructionMask, QueryTriggerInteraction.Ignore);
         }
         float nearest = range;
         Vector3 end = origin + direction * (float.IsPositiveInfinity(range) ? MagicStatEntry.EmptyBeamVisualDistance : range);
+        for (int i = 0; i < count; i++)
+        {
+            var hit = hits[i];
+            if (hit.collider == null || hit.transform.IsChildOf(transform) || hit.distance >= nearest ||
+                hit.collider.GetComponentInParent<Player>() != null ||
+                hit.collider.GetComponentInParent<MagicProjectile>() != null) continue;
+            nearest = hit.distance;
+            end = origin + direction * Mathf.Max(0f, hit.distance - .02f);
+            if (!alliesOnly) environmentImpactHit = EnvironmentImpactVfx.IsEnvironment(hit.collider) ? hit : (RaycastHit?)null;
+        }
+        if (radius > 0f)
+        {
+            count = Physics.SphereCastNonAlloc(origin, radius, direction, hits, nearest, lockObstructionMask, QueryTriggerInteraction.Ignore);
+            while (count == hits.Length)
+            {
+                instantShotHits = hits = new RaycastHit[hits.Length * 2];
+                count = Physics.SphereCastNonAlloc(origin, radius, direction, hits, nearest, lockObstructionMask, QueryTriggerInteraction.Ignore);
+            }
+        }
         for (int i = 0; i < count; i++)
         {
             RaycastHit hit = hits[i];
             if (hit.collider == null || hit.transform.IsChildOf(transform) || hit.distance >= nearest ||
                 hit.collider.GetComponentInParent<MagicProjectile>() != null) continue;
             Player candidate = hit.collider.GetComponentInParent<Player>();
+            if (candidate == null) continue;
+            // A broad sweep must not catch a character hidden behind the edge of a wall.
+            if (radius > 0f && !MagicProjectile.HasSummonSight(origin, hit.point)) continue;
             bool ally = candidate != null && candidate.Runner == Runner && candidate.TeamIndex == TeamIndex;
             if (alliesOnly && (!ally || !candidate.IsAlive)) continue;
             if (!alliesOnly && stats.magic == MagicType.Razier && stats.allyHitscanRadius > 0f && ally) continue;

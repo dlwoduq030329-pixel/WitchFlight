@@ -46,7 +46,7 @@ public partial class MagicProjectile
     // A virtual hit sphere needs no runtime collider or additional NetworkBehaviour on the prefab.
     // The caller bounds this sweep by its nearest physical wall/player hit.
     public static bool TryTraceSummon(NetworkRunner runner, int attackerTeam, Vector3 origin, Vector3 direction,
-        float maxDistance, float attackRadius, out MagicProjectile target, out float distance)
+        float maxDistance, float attackRadius, out MagicProjectile target, out float distance, bool requireSight = false)
     {
         target = null; distance = Mathf.Max(0f, maxDistance);
         if (direction.sqrMagnitude < .00001f) return false;
@@ -56,6 +56,7 @@ public partial class MagicProjectile
             if (candidate == null || !candidate.IsLiveSummon || candidate.Runner != runner || candidate.ShooterTeam == attackerTeam) continue;
             if (!candidate.TraceBody(origin, direction, Mathf.Max(0f, attackRadius), distance, out float contact)) continue;
             if (target != null && contact >= distance) continue;
+            if (requireSight && !HasSummonSight(origin, candidate.transform.position)) continue;
             target = candidate; distance = contact;
         }
         return target != null;

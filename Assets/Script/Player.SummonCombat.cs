@@ -1,4 +1,4 @@
-using Fusion;
+﻿using Fusion;
 using UnityEngine;
 
 public partial class Player
@@ -77,7 +77,7 @@ public partial class Player
         environmentImpactHit = null;
         Vector3 end = TraceMagic(stats, origin, direction, out victim);
         float distance = tracedMagicDistance;
-        if (MagicProjectile.TryTraceSummon(Runner, TeamIndex, origin, direction, distance, stats.hitscanRadius, out summon, out float hit))
+        if (MagicProjectile.TryTraceSummon(Runner, TeamIndex, origin, direction, distance, stats.hitscanRadius, out summon, out float hit, requireSight: true))
         {
             victim = null;
             return origin + direction.normalized * hit;

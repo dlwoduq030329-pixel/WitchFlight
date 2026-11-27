@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -6,7 +6,8 @@ using UnityEngine.UI;
 
 // Main lobby preview only. No colliders, shared prefab changes or network gameplay code.
 [DisallowMultipleComponent]
-public sealed class LobbyCharacterClickInteraction : MonoBehaviour
+[DefaultExecutionOrder(10000)]
+public sealed partial class LobbyCharacterClickInteraction : MonoBehaviour
 {
     [Serializable]
     public sealed class Region
@@ -59,6 +60,7 @@ public sealed class LobbyCharacterClickInteraction : MonoBehaviour
     private void Awake()
     {
         CacheAnchors();
+        CacheElasticBones();
         if (character == null) return;
         meshes = character.GetComponentsInChildren<SkinnedMeshRenderer>(true);
         originalShapes = new float[meshes.Length][];
@@ -85,6 +87,8 @@ public sealed class LobbyCharacterClickInteraction : MonoBehaviour
 
     private void Update()
     {
+        RestoreElasticPose();
+        if (UpdateElasticInteraction()) return;
         if (!Ready || !Application.isFocused) { RestoreImmediately(); return; }
         if (reacting)
         {
@@ -131,16 +135,30 @@ public sealed class LobbyCharacterClickInteraction : MonoBehaviour
         return true;
     }
 
+    private void ConfigurePreviewDecorationInput()
+    {
+        // These two authored overlays are decoration, not modal input blockers.
+        ConfigurePreviewDecorationInput(transform.Find("UI/Mask"));
+        ConfigurePreviewDecorationInput(transform.Find("Mask"));
+    }
+
+    private static void ConfigurePreviewDecorationInput(Transform decoration)
+    {
+        if (decoration == null || decoration.GetComponent<Selectable>() != null ||
+            decoration.GetComponent<EventTrigger>() != null) return;
+        Graphic graphic = decoration.GetComponent<Graphic>();
+        if (graphic != null && graphic.raycastTarget) graphic.raycastTarget = false;
+    }
+
+    public bool TryGetPreviewRay(out Ray ray) => TryPointerRay(out ray);
+
     private bool TryPointerRay(out Ray ray)
     {
         ray = default;
-        if (previewImage == null || previewImage.texture != previewCamera.targetTexture)
-        {
-            previewImage = null;
-            foreach (var image in GetComponentsInChildren<RawImage>(false))
-                if (previewCamera.targetTexture != null && image.texture == previewCamera.targetTexture) { previewImage = image; break; }
-        }
-        if (previewImage == null || !previewImage.isActiveAndEnabled || previewImage.canvas == null) return false;
+        ConfigurePreviewDecorationInput();
+        if (previewCamera == null || previewCamera.targetTexture == null) return false;
+        // Resolve the image under the pointer first: UI transitions can leave the
+        // serialized reference pointing at a disabled customization/previous panel.
         if (EventSystem.current != null)
         {
             uiHits.Clear();
@@ -148,10 +166,29 @@ public sealed class LobbyCharacterClickInteraction : MonoBehaviour
             if (uiHits.Count > 0)
             {
                 RawImage hitImage = uiHits[0].gameObject.GetComponent<RawImage>();
-                if (hitImage == null || !hitImage.transform.IsChildOf(transform) || hitImage.texture != previewCamera.targetTexture) return false;
+                // Preserve input blocking by menus/buttons in front of the preview.
+                if (hitImage == null || !hitImage.isActiveAndEnabled || hitImage.texture != previewCamera.targetTexture)
+                {
+                    if (Input.GetMouseButtonDown(0))
+                    {
+                        Transform blocker = uiHits[0].gameObject.transform;
+                        string path = blocker.name;
+                        for (Transform parent = blocker.parent; parent != null; parent = parent.parent) path = parent.name + "/" + path;
+                        ElasticLog($"Input blocked by {path}; hit texture={(hitImage != null && hitImage.texture != null ? hitImage.texture.name : "not a RawImage")}, expected={previewCamera.targetTexture.name}");
+                    }
+                    return false;
+                }
                 previewImage = hitImage;
             }
         }
+        if (previewImage == null || !previewImage.isActiveAndEnabled || previewImage.texture != previewCamera.targetTexture)
+        {
+            previewImage = null;
+            foreach (var image in transform.root.GetComponentsInChildren<RawImage>(false))
+                if (image.isActiveAndEnabled && image.texture == previewCamera.targetTexture)
+                { previewImage = image; break; }
+        }
+        if (previewImage == null || !previewImage.isActiveAndEnabled || previewImage.canvas == null) return false;
         Canvas canvas = previewImage.canvas;
         Camera uiCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
         if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(previewImage.rectTransform, Input.mousePosition, uiCamera, out Vector2 p)) return false;
@@ -189,6 +226,8 @@ public sealed class LobbyCharacterClickInteraction : MonoBehaviour
 
     private void LateUpdate()
     {
+        // Apply after pose/secondary motion, but before Unity updates skinned meshes.
+        ApplyElasticPose();
         if (!reacting || character == null) return;
         character.transform.localPosition = originalPosition;
         character.transform.localRotation = originalRotation;
@@ -219,7 +258,7 @@ public sealed class LobbyCharacterClickInteraction : MonoBehaviour
         reacting = returning = false;
     }
 
-    private void OnDisable() => RestoreImmediately();
+    private void OnDisable() { ResetElasticInteraction(); RestoreImmediately(); }
     private void OnValidate() { if (Application.isPlaying) CacheAnchors(); }
     private void OnDrawGizmosSelected()
     {

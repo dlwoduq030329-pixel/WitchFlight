@@ -22,11 +22,12 @@ public sealed class LoginIntroTransition : IDisposable
     {
         if (root == null || form == null) return null;
         Transform intro = Find(root, "IntroAction"), prompt = Find(root, "ClickUI");
-        Button enter = prompt != null ? Find(prompt, "ClcikButton")?.GetComponent<Button>() : null;
+        Button enter = prompt != null ? (Find(prompt, "Button")?.GetComponent<Button>() ??
+            Find(prompt, "ClcikButton")?.GetComponent<Button>() ?? prompt.GetComponentInChildren<Button>(true)) : null;
         Button skip = intro != null ? Find(intro, "SkipButton")?.GetComponent<Button>() : null;
         Transform ending = intro != null ? Find(intro, "ExhibitionText") : null;
         DOTweenAnimation end = ending != null ? ending.GetComponent<DOTweenAnimation>() : null;
-        if (intro == null || prompt == null || enter == null || skip == null || end == null) return null;
+        if (intro == null || prompt == null || enter == null || skip == null) return null;
         return new LoginIntroTransition(intro.gameObject, prompt.gameObject, form, enter, skip, end);
     }
 
@@ -40,8 +41,8 @@ public sealed class LoginIntroTransition : IDisposable
         promptAnimations = prompt.GetComponentsInChildren<DOTweenAnimation>(true);
 
         // Disable only the old visibility/transition calls; keep unrelated designer events.
-        Replace(skip.onClick, target => target == intro, FinishIntro);
-        Replace(end.onComplete, target => target == intro || target == prompt, FinishIntro);
+        Replace(skip.onClick, target => target == intro || target == prompt || target == form, FinishIntro);
+        if (end != null) Replace(end.onComplete, target => target == intro || target == prompt || target == form, FinishIntro);
         Replace(enter.onClick, target => target == form || target == prompt || target == enter.gameObject ||
             target is DOTweenAnimation animation && animation.transform.IsChildOf(prompt.transform), EnterLogin);
     }
@@ -67,7 +68,7 @@ public sealed class LoginIntroTransition : IDisposable
         promptGroup.alpha = 1;
         promptGroup.interactable = promptGroup.blocksRaycasts = true;
         enter.gameObject.SetActive(true);
-        prompt.SetActive(true);
+        prompt.SetActive(false);
         if (!intro.activeSelf) FinishIntro();
     }
 
@@ -76,13 +77,14 @@ public sealed class LoginIntroTransition : IDisposable
         if (introFinished || loginOpened) return;
         introFinished = true;
         StopIntro();
+        form.SetActive(false);
         promptGroup.alpha = 1;
         promptGroup.interactable = promptGroup.blocksRaycasts = true;
         enter.gameObject.SetActive(true);
         prompt.SetActive(true);
     }
 
-    private void EnterLogin() => OpenLogin(true);
+    private void EnterLogin() => OpenLogin();
 
     public void OpenLogin(bool animate = false)
     {
