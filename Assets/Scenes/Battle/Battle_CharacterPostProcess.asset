@@ -13,14 +13,14 @@ MonoBehaviour:
   m_Name: Battle_CharacterPostProcess
   m_EditorClassIdentifier: 
   enableColorGrading: 1
-  exposure: 0
-  saturation: 0
-  contrast: 0
+  exposure: -2
+  saturation: -100
+  contrast: -50
   colorFilter: {r: 1, g: 1, b: 1, a: 1}
-  tonemapping: 1
+  tonemapping: 2
   enableBloom: 1
-  bloomIntensity: 0.5
-  bloomThreshold: 1
-  bloomSoftKnee: 0.5
-  bloomRadius: 6
+  bloomIntensity: 3
+  bloomThreshold: 0
+  bloomSoftKnee: 0.01
+  bloomRadius: 1
   bloomTint: {r: 1, g: 1, b: 1, a: 1}

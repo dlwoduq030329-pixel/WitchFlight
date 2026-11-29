@@ -159,7 +159,17 @@ public sealed class CharacterPostProcessExclusionFeature : ScriptableRendererFea
                     Blitter.BlitTexture(ctx.cmd, p.source, new Vector4(1, 1, 0, 0), p.material, 0);
                 });
             }
-            res.cameraColor = result;
+            // Overlay cameras continue on the imported stack color target. Merely replacing
+            // cameraColor with a transient texture loses this result when the next camera begins.
+            using (var builder = graph.AddRasterRenderPass<Data>("Commit character grading to camera stack", out var d))
+            {
+                d.source = result;
+                builder.UseTexture(result);
+                builder.SetRenderAttachment(res.activeColorTexture, 0);
+                builder.AllowPassCulling(false);
+                builder.SetRenderFunc((Data p, RasterGraphContext ctx) =>
+                    Blitter.BlitTexture(ctx.cmd, p.source, new Vector4(1, 1, 0, 0), 0, false));
+            }
         }
         private static void ApplyProfile(Material material, CharacterPostProcessProfile profile, int height)
         {
