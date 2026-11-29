@@ -63,6 +63,27 @@ public class PlayerEquipment : MonoBehaviour
         return false;
     }
 
+    public int BroomPoseIndex(GameObject item) => broomPrefabs == null ? -1 : System.Array.IndexOf(broomPrefabs, item);
+    private BroomMountRig battleMount;
+    private Player mountPlayer;
+    private void LateUpdate()
+    {
+        if (mountPlayer == null) mountPlayer = GetComponentInParent<Player>();
+        bool riding = mountPlayer != null && mountPlayer.Object != null && mountPlayer.Object.IsValid &&
+            mountPlayer.IsAlive && BattleManager.Instance != null && flightEquipmentVisible && !broomPreviewHidden;
+        if (riding && battleMount == null)
+        {
+            // No saved pose means no battle override. Lobby previews never enter this branch.
+            var library = Resources.Load<BroomRidePoseLibrary>("BroomRidePoses");
+            if (library == null || library.Find(currentBroomIndex) == null) return;
+            battleMount = mountPlayer.GetComponent<BroomMountRig>();
+            if (battleMount == null) battleMount = mountPlayer.gameObject.AddComponent<BroomMountRig>();
+            battleMount.requireSavedPose = true;
+            battleMount.Initialize(mountPlayer.GetComponent<Animator>(), this);
+        }
+        if (battleMount != null) battleMount.enabled = riding;
+    }
+
     private void OnEnable()
     {
         if (!followsDataConfig) return;

@@ -71,7 +71,7 @@ public sealed class EunseoCharacterPhotoStudio : MonoBehaviour
         if(settings.additionalAnimations!=null) foreach(var candidate in settings.additionalAnimations) AddClip(candidate);
         AddClip(settings.animation);
         ready=true; ApplySettings();
-        // Isolated trial: no shared prefab/controller or battle animation changes.
+        // Independent mount trial, preserving the saved seat and broom pose.
         var mountRig = character.GetComponent<BroomMountRig>();
         if (mountRig == null) mountRig = character.gameObject.AddComponent<BroomMountRig>();
         mountRig.Initialize(characterAnimator, character.GetComponentInChildren<PlayerEquipment>(true));
