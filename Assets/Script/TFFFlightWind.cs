@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -75,10 +75,10 @@ public sealed class TFFFlightWind : MonoBehaviour
                 var source = original[i];
                 if (source == null || source.shader == null) continue;
                 string shaderName = source.shader.name;
-                if (shaderName != "Toon/TFF_CustomGrass" && shaderName != "Toon/TFF_CustomToonVegetation" && !(tree != null && shaderName == "Toon/Toon")) continue;
+                if (shaderName != "WitchFlight/NightGrass" && shaderName != "WitchFlight/NightVegetation" && shaderName != "Toon/TFF_CustomGrass" && shaderName != "Toon/TFF_CustomToonVegetation" && !(tree != null && shaderName == "Toon/Toon")) continue;
                 if (!materials.TryGetValue(source, out var material))
                 {
-                    var shader = Resources.Load<Shader>("TFFReactiveWind/" + (shaderName == "Toon/Toon" ? "TFFTreeToon" : shaderName.Substring(5)));
+                    var shader = (shaderName == "WitchFlight/NightVegetation" || shaderName == "WitchFlight/NightGrass") ? source.shader : Resources.Load<Shader>("TFFReactiveWind/" + (shaderName == "Toon/Toon" ? "TFFTreeToon" : shaderName.Substring(5)));
                     if (shader == null || !shader.isSupported) continue;
                     material = new Material(source) { shader = shader, name = source.name + " (Flight Wind)" };
                     material.SetFloat(Offset, 0); material.SetFloat(Strength, 1);

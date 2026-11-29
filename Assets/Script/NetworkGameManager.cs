@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.SceneManagement;
 
 using Fusion;
@@ -46,7 +46,7 @@ public partial class NetworkGameManager : MonoBehaviour, INetworkRunnerCallbacks
     }
     public bool IsRaceMode => !IsTraining && CurrentMatchMode == BattleMatchMode.Race;
     public bool IsRaidMode => !IsTraining && CurrentMatchMode == BattleMatchMode.GiantMeowRaid;
-    private int MatchSceneIndex => IsRaidMode ? SceneUtility.GetBuildIndexByScenePath("Assets/Scenes/GiantMeowRaid.unity") : IsRaceMode ? SceneUtility.GetBuildIndexByScenePath("Assets/Scenes/Race.unity") : battleSceneIndex;
+    private int MatchSceneIndex => IsRaidMode ? SceneUtility.GetBuildIndexByScenePath("Assets/Scenes/GiantMeowRaid.unity") : IsRaceMode ? SceneUtility.GetBuildIndexByScenePath("Assets/Scenes/Race.unity") : (selectedBattleSceneIndex >= 0 ? selectedBattleSceneIndex : battleSceneIndex);
     public int RequiredPlayerCount => IsTraining ? 1 : BattleMatchRules.PlayerCount(CurrentMatchMode);
     public int ConnectedPlayerCount
     {
@@ -61,6 +61,25 @@ public partial class NetworkGameManager : MonoBehaviour, INetworkRunnerCallbacks
     [Header("Scene")]
     [SerializeField] private int mainSceneIndex = 0;
     [SerializeField] private int battleSceneIndex = 1;
+    [Header("Battle map pool (host chooses)")]
+    [SerializeField, Tooltip("낮 전투 맵을 후보에 포함합니다.")] private bool battle = true;
+    [SerializeField, Tooltip("밤 전투 맵을 후보에 포함합니다. 둘 다 켜면 방장이 무작위로 선택합니다.")] private bool battleNight = true;
+    private const string NightBattleScenePath = "Assets/Scenes/battlenight/Battle_Night.unity";
+    private int selectedBattleSceneIndex = -1;
+
+    private int ChooseBattleScene()
+    {
+        int nightIndex = SceneUtility.GetBuildIndexByScenePath(NightBattleScenePath);
+        bool nightAvailable = battleNight && nightIndex >= 0;
+        if (battleNight && !nightAvailable)
+            Debug.LogWarning("밤 전투 씬이 빌드 목록에 없어 Battle 씬을 사용합니다.", this);
+        if (battle && nightAvailable) return UnityEngine.Random.Range(0, 2) == 0 ? battleSceneIndex : nightIndex;
+        if (nightAvailable) return nightIndex;
+        if (!battle && !battleNight)
+            Debug.LogWarning("전투 맵 체크가 모두 꺼져 있어 Battle 씬을 사용합니다.", this);
+        return battleSceneIndex;
+    }
+
     [Header("Main code-room Tab toggle")]
     [Tooltip("Main씬의 IntroAndRobby/Robby. 방 입장 시 숨겨 3D 화면으로 시작하고 Tab으로 표시/숨김합니다.")]
     [SerializeField] private GameObject codeRoomRobby;
@@ -379,7 +398,7 @@ public partial class NetworkGameManager : MonoBehaviour, INetworkRunnerCallbacks
         if (IsTraining && IsBattleSceneLoaded) await ReturnToMainMenuAsync();
     }
 
-    internal bool IsTrainingScene(Scene scene) => IsTraining && scene.buildIndex == battleSceneIndex;
+    internal bool IsTrainingScene(Scene scene) => IsTraining && scene.buildIndex == MatchSceneIndex;
 
     // Dropdown order is owned by BattleMatchRules. Only the host can change a connected room.
     public bool TrySetRoomMatchMode(int dropdownValue)
@@ -802,6 +821,7 @@ public partial class NetworkGameManager : MonoBehaviour, INetworkRunnerCallbacks
         if (battleInitializationRoutine != null) StopCoroutine(battleInitializationRoutine);
         battleInitializationRoutine = null;
         IsBattleSceneLoaded = false;
+        selectedBattleSceneIndex = -1;
         initialSceneLoaded = false;
         randomPlayersReadyAt = -1f;
         accumulatedLook = Vector2.zero;
@@ -1096,6 +1116,9 @@ public partial class NetworkGameManager : MonoBehaviour, INetworkRunnerCallbacks
             yield return null;
         }
         if (runner != _runner || !runner.IsRunning || cancelRequested) yield break;
+        // Only the host draws. Fusion replicates this scene selection to all peers.
+        if (!IsRaidMode && !IsRaceMode)
+            selectedBattleSceneIndex = ChooseBattleScene();
         DespawnAllRobbyPlayers(runner);
         runner.LoadScene(
             SceneRef.FromIndex(
@@ -1115,6 +1138,11 @@ public partial class NetworkGameManager : MonoBehaviour, INetworkRunnerCallbacks
         int sceneIndex =
             SceneManager.GetActiveScene().buildIndex;
 
+        // Joining clients (including late joiners) adopt the host-loaded scene, never draw locally.
+        int nightSceneIndex = SceneUtility.GetBuildIndexByScenePath(NightBattleScenePath);
+        if (!IsRaidMode && !IsRaceMode && sceneIndex >= 0 &&
+            (sceneIndex == battleSceneIndex || sceneIndex == nightSceneIndex))
+            selectedBattleSceneIndex = sceneIndex;
         IsBattleSceneLoaded = sceneIndex == MatchSceneIndex;
         if (sceneIndex != MatchSceneIndex)
         {

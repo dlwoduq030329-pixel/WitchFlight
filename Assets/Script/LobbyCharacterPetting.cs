@@ -14,8 +14,14 @@ public sealed class LobbyCharacterPetting : MonoBehaviour
     [SerializeField] private float reactionSeconds = 1.4f;
     [SerializeField] private float faceRadius = .13f;
     [SerializeField] private float chestRadius = .17f;
+    [SerializeField] private bool chestReaction = false;
+    [SerializeField, Range(0,100)] private float closedEyeWeight = 100f;
+    private LobbyCharacterClickInteraction clickInteraction;
+    private readonly List<FaceValue> eyeValues = new List<FaceValue>();
+    private float originalAnimatorSpeed;
+    private bool pausedForHead;
+    private bool originalRootMotion;
     private Transform head, chest;
-    private RawImage surface;
     private int faceLayer = -1;
     private int activeFace;
     private bool ownsReaction;
@@ -30,7 +36,6 @@ public sealed class LobbyCharacterPetting : MonoBehaviour
     private static readonly int StandingState = Animator.StringToHash("Ingame.StandingIdle");
     private static readonly int MoguState = Animator.StringToHash("Face.mogumogu");
     private static readonly int GuardFaceState = Animator.StringToHash("Face.ll");
-    private readonly List<RaycastResult> hits = new List<RaycastResult>();
     private readonly List<BoneState> bones = new List<BoneState>();
     private Vector2 lastPointer;
     private int dragRegion, reaction;
@@ -40,14 +45,20 @@ public sealed class LobbyCharacterPetting : MonoBehaviour
     private void Start()
     {
         if (character == null || !character.isHuman || character.avatar == null || !character.avatar.isValid) { enabled = false; return; }
+        clickInteraction = GetComponent<LobbyCharacterClickInteraction>();
+        foreach (var skin in character.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            if (skin.sharedMesh == null) continue;
+            int index = skin.sharedMesh.GetBlendShapeIndex("b_blink");
+            if (index >= 0) eyeValues.Add(new FaceValue { mesh = skin, index = index });
+        }
         head = character.GetBoneTransform(HumanBodyBones.Head);
         chest = character.GetBoneTransform(HumanBodyBones.UpperChest);
         if (chest == null) chest = character.GetBoneTransform(HumanBodyBones.Chest);
         faceLayer = character.GetLayerIndex("Face");
-        if (faceLayer < 0 || !character.HasState(faceLayer, MoguState) ||
-            !character.HasState(faceLayer, GuardFaceState) || !character.HasState(0, StandingState))
+        if (chestReaction && (faceLayer < 0 || !character.HasState(faceLayer, GuardFaceState) || !character.HasState(0, StandingState)))
         {
-            Debug.LogError("Lobby petting requires Ingame.StandingIdle and Face.mogumogu / Face.ll on the preview Animator.", this);
+            Debug.LogError("Lobby petting requires Ingame.StandingIdle and Face.Basic(blink) on the preview Animator.", this);
             enabled = false;
         }
     }
@@ -72,6 +83,10 @@ public sealed class LobbyCharacterPetting : MonoBehaviour
                 BeginReaction(reaction);
             }
         }
+        // Once the first stroke is recognized, holding over the head sustains it.
+        if (ownsReaction && reaction == 1 && !returningFace)
+            until = Input.GetMouseButton(0) && dragRegion == 1 && region == 1
+                ? Time.unscaledTime + .1f : Time.unscaledTime;
         float target = Time.unscaledTime < until ? 1f : 0f;
         blend = Mathf.MoveTowards(blend, target, Time.unscaledDeltaTime * 4f);
         armBlend = Mathf.MoveTowards(armBlend, reaction == 2 ? target : 0f, Time.unscaledDeltaTime * 4f);
@@ -79,9 +94,25 @@ public sealed class LobbyCharacterPetting : MonoBehaviour
     }
     private void BeginReaction(int region)
     {
+        if (region == 1)
+        {
+            if (!ownsReaction)
+            {
+                foreach (var eye in eyeValues)
+                    if (eye.mesh != null) eye.value = eye.mesh.GetBlendShapeWeight(eye.index);
+                rootPosition = character.transform.localPosition;
+                rootRotation = character.transform.localRotation;
+                originalAnimatorSpeed = character.speed;
+                pausedForHead = ownsReaction = true;
+            }
+            if (pausedForHead) character.speed = 0f;
+            return;
+        }
         if (faceLayer < 0) return;
         if (!ownsReaction)
         {
+            foreach (var eye in eyeValues)
+                if (eye.mesh != null) eye.value = eye.mesh.GetBlendShapeWeight(eye.index);
             originalBody = character.GetCurrentAnimatorStateInfo(0);
             originalFace = character.IsInTransition(faceLayer)
                 ? character.GetNextAnimatorStateInfo(faceLayer) : character.GetCurrentAnimatorStateInfo(faceLayer);
@@ -94,6 +125,8 @@ public sealed class LobbyCharacterPetting : MonoBehaviour
                         if (index >= 0) faceValues.Add(new FaceValue { mesh = mesh, index = index, value = mesh.GetBlendShapeWeight(index) });
                     }
             originalFaceWeight = character.GetLayerWeight(faceLayer);
+            originalRootMotion = character.applyRootMotion;
+            character.applyRootMotion = false;
             rootPosition = character.transform.localPosition;
             rootRotation = character.transform.localRotation;
             ownsReaction = true;
@@ -101,7 +134,7 @@ public sealed class LobbyCharacterPetting : MonoBehaviour
                 character.CrossFadeInFixedTime(StandingState, .2f, 0);
         }
         returningFace = false;
-        int state = region == 1 ? MoguState : GuardFaceState;
+        int state = region == 1 ? NeutralFaceState : GuardFaceState;
         if (activeFace == state) return; // Repeated strokes extend the reaction, not restart the Animator.
         activeFace = state;
         character.SetLayerWeight(faceLayer, 1f);
@@ -113,6 +146,16 @@ public sealed class LobbyCharacterPetting : MonoBehaviour
 
     private void EndReaction()
     {
+        if (pausedForHead)
+        {
+            if (character != null) character.speed = originalAnimatorSpeed;
+            foreach (var eye in eyeValues)
+                if (eye.mesh != null) eye.mesh.SetBlendShapeWeight(eye.index, eye.value);
+            RestoreRoot();
+            pausedForHead = ownsReaction = returningFace = false;
+            activeFace = reaction = 0;
+            return;
+        }
         if (!ownsReaction || returningFace || character == null) return;
         returningFace = true; activeFace = 0;
         if (!character.isActiveAndEnabled) return;
@@ -131,8 +174,11 @@ public sealed class LobbyCharacterPetting : MonoBehaviour
         foreach (var value in faceValues)
             if (value.mesh != null) value.mesh.SetBlendShapeWeight(value.index, value.value);
         faceValues.Clear();
+        foreach (var eye in eyeValues)
+            if (eye.mesh != null) eye.mesh.SetBlendShapeWeight(eye.index, eye.value);
         character.SetLayerWeight(faceLayer, originalFaceWeight);
         RestoreRoot();
+        character.applyRootMotion = originalRootMotion;
         ownsReaction = returningFace = false; activeFace = reaction = 0;
     }
     private void RestoreRoot()
@@ -143,32 +189,10 @@ public sealed class LobbyCharacterPetting : MonoBehaviour
     }
     private int PointerRegion()
     {
-        if (surface == null || !surface.isActiveAndEnabled || surface.texture != previewCamera.targetTexture)
-        {
-            surface = null;
-            foreach (var image in GetComponentsInChildren<RawImage>())
-                if (image.isActiveAndEnabled && image.texture == previewCamera.targetTexture) { surface = image; break; }
-        }
-        if (surface == null || surface.canvas == null) return 0;
-        var canvas = surface.canvas;
-        Camera uiCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
-        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(surface.rectTransform, Input.mousePosition, uiCamera, out var p)) return 0;
-        Rect rect = surface.rectTransform.rect;
-        if (rect.width <= 0 || rect.height <= 0 || !rect.Contains(p)) return 0;
-        if (EventSystem.current != null)
-        {
-            hits.Clear(); EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = Input.mousePosition }, hits);
-            if (hits.Count > 0)
-            {
-                var hit = hits[0].gameObject.transform;
-                if (!hit.IsChildOf(transform) || hit.GetComponentInParent<Selectable>() != null) return 0;
-            }
-        }
-        Rect uv = surface.uvRect;
-        Ray ray = previewCamera.ViewportPointToRay(new Vector3(uv.x + (p.x - rect.x) / rect.width * uv.width, uv.y + (p.y - rect.y) / rect.height * uv.height));
+        if (clickInteraction == null || !clickInteraction.TryGetPreviewRay(out Ray ray)) return 0;
         float scale = Mathf.Abs(character.transform.lossyScale.y);
         if (Touches(ray, head.position + character.transform.up * (.055f * scale), faceRadius * scale)) return 1;
-        if (Touches(ray, chest.position + character.transform.forward * (.06f * scale), chestRadius * scale)) return 2;
+        if (chestReaction && Touches(ray, chest.position + character.transform.forward * (.06f * scale), chestRadius * scale)) return 2;
         return 0;
     }
     private static bool Touches(Ray ray, Vector3 center, float radius)
@@ -183,6 +207,10 @@ public sealed class LobbyCharacterPetting : MonoBehaviour
         RestoreRoot();
         CompleteFaceReturn(false);
         if (blend <= 0f) return;
+        if (reaction == 1 && ownsReaction)
+            foreach (var eye in eyeValues)
+                if (eye.mesh != null)
+                    eye.mesh.SetBlendShapeWeight(eye.index, Mathf.Lerp(eye.value, closedEyeWeight, blend));
         if (armBlend > 0)
         {
             CrossArm(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, 1);

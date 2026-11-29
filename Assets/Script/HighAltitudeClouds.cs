@@ -9,6 +9,10 @@ public sealed class HighAltitudeClouds : MonoBehaviour
     [Tooltip("플레이어가 통과할 때 생기는 구멍의 반지름"), Min(.1f)] public float holeRadius = 18;
     [Tooltip("구멍이 완전히 메워지는 시간(초). 작을수록 빨리 복구"), Min(.2f)] public float refillSeconds = 2;
     [Tooltip("구름 불투명도. 0은 투명, 1은 진하게"), Range(0,1)] public float opacity = .65f;
+    [Tooltip("이 씬 구름의 밝은 부분 색상. 불투명도는 Opacity로 조절합니다.")]
+    public Color cloudColor = new Color(.94f, .97f, 1f, 1f);
+    [Tooltip("이 씬 구름의 어두운 부분 색상")]
+    public Color shadeColor = new Color(.56f, .66f, .82f, 1f);
     [Min(.1f)] public float ringRadius = 2.5f;
     [Min(.1f)] public float magicHoleRadius = 10f;
     private static readonly HashSet<HighAltitudeClouds> active = new();
@@ -19,6 +23,7 @@ public sealed class HighAltitudeClouds : MonoBehaviour
     private MeshRenderer[] cloudRenderers;
     private MaterialPropertyBlock previewBlock;
     private float appliedOpacity = -1;
+    private Color appliedCloudColor, appliedShadeColor;
     private readonly Vector4[] holesA = new Vector4[16], holesB = new Vector4[16];
     private readonly float[] born = new float[16], radii = new float[16];
     private readonly Vector3[] direction = new Vector3[16];
@@ -49,16 +54,19 @@ public sealed class HighAltitudeClouds : MonoBehaviour
     }
     private void ApplyOpacity()
     {
-        if(cloudRenderers==null || Mathf.Approximately(appliedOpacity,opacity))return;
+        if(cloudRenderers==null || (Mathf.Approximately(appliedOpacity,opacity) &&
+            appliedCloudColor == cloudColor && appliedShadeColor == shadeColor))return;
         previewBlock ??= new MaterialPropertyBlock();
         foreach(var renderer in cloudRenderers)
         {
             if(renderer==null)continue;
             renderer.GetPropertyBlock(previewBlock);
-            previewBlock.SetColor("_Color",new Color(.94f,.97f,1,opacity));
+            previewBlock.SetColor("_Color",new Color(cloudColor.r,cloudColor.g,cloudColor.b,opacity));
+            previewBlock.SetColor("_Shade",shadeColor);
             renderer.SetPropertyBlock(previewBlock);previewBlock.Clear();
         }
         appliedOpacity=opacity;
+        appliedCloudColor=cloudColor; appliedShadeColor=shadeColor;
     }
     private void Update()
     {
