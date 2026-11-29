@@ -34,7 +34,7 @@ internal sealed class PlayerDirectionalBlur : IDisposable
     private readonly List<Material> materials = new();
     private readonly List<Source> sources = new();
     private readonly MaterialPropertyBlock properties = new();
-    private Player owner;
+    private Component owner;
     private Shader shader;
     private float nextRefresh, weight;
     private bool hasPosition;
@@ -51,6 +51,17 @@ internal sealed class PlayerDirectionalBlur : IDisposable
     public Vector4 Anchor { get; private set; }
     public Vector4 ScreenRect { get; private set; }
     public Vector4 ClearRect { get; private set; }
+
+    // Alpha-aware, depth-tested silhouette without enabling motion effects.
+    internal void PrepareSilhouette(Transform root)
+    {
+        if (owner != root) { ReleaseSources(); owner = root; nextRefresh = 0f; }
+        if (Time.unscaledTime >= nextRefresh)
+        {
+            nextRefresh = Time.unscaledTime + 0.5f;
+            RefreshSources();
+        }
+    }
 
     public void Update(Player player, bool canShow, bool protect, PlayerDirectionalBlurSettings options, bool allowDirectional = true)
     {
@@ -98,7 +109,7 @@ internal sealed class PlayerDirectionalBlur : IDisposable
         ScreenRect = new Vector4(1f, 1f, 0f, 0f);
         ClearRect = new Vector4(1f, 1f, 0f, 0f);
         if (!NeedsMask || owner == null) return;
-        Vector3 center = camera.WorldToViewportPoint(owner.LockAimPoint);
+        Vector3 center = camera.WorldToViewportPoint(owner is Player player ? player.LockAimPoint : owner.transform.position);
         if (center.z <= camera.nearClipPlane) return;
         Vector2 min = new Vector2(1f, 1f), max = Vector2.zero;
         foreach (Source source in sources)
