@@ -28,6 +28,20 @@ public class PlayerEquipment : MonoBehaviour
     public GameObject CurrentBroomObject => broomPrefabs != null && currentBroomIndex > 0 &&
         currentBroomIndex < broomPrefabs.Length ? broomPrefabs[currentBroomIndex] : null;
 
+    // Offline photo characters have no initialized loadout index. Use their visible scene broom.
+    public GameObject VisibleBroomForCloth
+    {
+        get
+        {
+            var current = CurrentBroomObject;
+            if (current != null && current.activeInHierarchy) return current;
+            if (broomPrefabs != null)
+                foreach (var broom in broomPrefabs)
+                    if (broom != null && broom.activeInHierarchy) return broom;
+            return null;
+        }
+    }
+
     public bool IsFlightEquipment(Transform part)
     {
         if (part == null) return false;
@@ -35,6 +49,17 @@ public class PlayerEquipment : MonoBehaviour
             if (item != null && part.IsChildOf(item.transform)) return true;
         if (broomPrefabs != null) foreach (var item in broomPrefabs)
             if (item != null && part.IsChildOf(item.transform)) return true;
+        return false;
+    }
+
+    public GameObject[] ClothContactStaffs => magicStaffPrefabs;
+
+    public bool SupportsIndependentBroomMount(GameObject item)
+    {
+        if (item == null || broomPrefabs == null) return false;
+        // Robot and cleaner have separate riding/hose rigs.
+        for (int i = (int)BroomType.Slow; i <= (int)BroomType.Speed && i < broomPrefabs.Length; i++)
+            if (broomPrefabs[i] == item) return true;
         return false;
     }
 

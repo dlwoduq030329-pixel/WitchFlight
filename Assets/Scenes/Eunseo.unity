@@ -135259,6 +135259,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   content: {fileID: 1348671726}
+  dayTemplate: {fileID: 0}
+  weekTemplate: {fileID: 0}
 --- !u!1 &445806043
 GameObject:
   m_ObjectHideFlags: 0
@@ -245855,12 +245857,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4416cb4d9bd64bddb95d7d6291adb4ca, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  weekMission: {fileID: 0}
-  dayMission: {fileID: 0}
-  weekName: {fileID: 0}
-  weekText: {fileID: 0}
-  dayName: {fileID: 0}
-  dayText: {fileID: 0}
+  dayContent: {fileID: 0}
+  weekContent: {fileID: 0}
+  dayTemplate: {fileID: 0}
+  weekTemplate: {fileID: 0}
+  activeMissionBackground: {fileID: 0}
+  completedMissionBackground: {fileID: 0}
+  completedDarkness: 0.4
 --- !u!1 &861115107
 GameObject:
   m_ObjectHideFlags: 0
@@ -262756,7 +262759,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &979058916
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -286586,6 +286589,10 @@ PrefabInstance:
     - target: {fileID: 1810222910671885908, guid: 4bde125a9e1399f44b42416cb70368a6, type: 3}
       propertyPath: m_Name
       value: ChPrefab
+      objectReference: {fileID: 0}
+    - target: {fileID: 1810222910671885908, guid: 4bde125a9e1399f44b42416cb70368a6, type: 3}
+      propertyPath: m_IsActive
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 3900186246043626508, guid: 4bde125a9e1399f44b42416cb70368a6, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -337665,6 +337672,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: FX_Fireball
       objectReference: {fileID: 0}
+    - target: {fileID: 6952225793489562092, guid: 521e53afbe66cf3468f038d6972684f7, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 7457974186140274365, guid: 521e53afbe66cf3468f038d6972684f7, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.5
@@ -341972,6 +341983,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d15755d4fa76ce64791e4433651340b1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  elasticInteraction: 1
+  elasticDiagnostics: 1
+  elasticHitRadius: 0.09
+  elasticMaxDistance: 0.0175
+  elasticClickDistance: 0.009
+  elasticFrequency: 3
+  elasticDamping: 0.24
   character: {fileID: 1013043487}
   originalFbx: {fileID: 0}
   sourceAvatar: {fileID: 0}
@@ -342039,6 +342057,8 @@ MonoBehaviour:
   reactionSeconds: 1.4
   faceRadius: 0.13
   chestRadius: 0.17
+  chestReaction: 0
+  closedEyeWeight: 100
 --- !u!114 &1304335210
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -554446,7 +554466,7 @@ Transform:
   m_GameObject: {fileID: 797948565203699603}
   serializedVersion: 2
   m_LocalRotation: {x: -0.00000004377215, y: -0.0000000037252894, z: -0.000000021143927, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: 0.067, y: 0, z: -0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -557387,7 +557407,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!1 &800321955748198344
 GameObject:
   m_ObjectHideFlags: 0
@@ -558036,6 +558056,58 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!1 &909112901000000001
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 909112901000000002}
+  - component: {fileID: 909112901000000003}
+  m_Layer: 0
+  m_Name: EunseoCharacterPhotoStudio
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &909112901000000002
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 909112901000000001}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &909112901000000003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 909112901000000001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b1b7f289071c48a788867cd13bc98002, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  character: {fileID: 2836655626841900784}
+  characterAnimator: {fileID: 3491905722835215136}
+  sourceCamera: {fileID: 1293099817}
+  settings: {fileID: 11400000, guid: a2f86544d7c340f98aba006a3a3f1a7e, type: 2}
+  hideDuringPhotography:
+  - {fileID: 709597166}
+  - {fileID: 1551106794}
+  - {fileID: 979058915}
 --- !u!4 &910143277400015024
 Transform:
   m_ObjectHideFlags: 0
@@ -568416,6 +568488,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6aab7e08f334a45428600445ff5f2532, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  doubleContractSpawnDelay: 0.65
   _LockFailureSequence: 0
   _BasicAttackCharges: 0
   _CompletedSkillSelectionRevision: 0
@@ -571889,7 +571962,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &4137162799374090613
 Transform:
   m_ObjectHideFlags: 0
@@ -574492,6 +574565,10 @@ PrefabInstance:
     - target: {fileID: 9104231794008227057, guid: c1d9af5bf58fbb94db2091e7cebfeead, type: 3}
       propertyPath: m_Name
       value: FX_ThunderSlowAura
+      objectReference: {fileID: 0}
+    - target: {fileID: 9104231794008227057, guid: c1d9af5bf58fbb94db2091e7cebfeead, type: 3}
+      propertyPath: m_IsActive
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -603170,3 +603247,4 @@ SceneRoots:
   - {fileID: 973305583}
   - {fileID: 4832548407216975072}
   - {fileID: 979058917}
+  - {fileID: 909112901000000002}

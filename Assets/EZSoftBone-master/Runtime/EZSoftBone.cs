@@ -655,7 +655,7 @@ namespace EZhex1991.EZSoftBone
                 {
                     foreach (EZSoftBoneColliderBase collider in EZSoftBoneColliderBase.EnabledColliders)
                     {
-                        if (bone.transform != collider.transform && collisionLayers.Contains(collider.gameObject.layer))
+                        if (bone.transform != collider.transform && collider.AppliesTo(this) && collisionLayers.Contains(collider.gameObject.layer))
                             collider.Collide(ref newWorldPosition, bone.radius);
                     }
                     foreach (Collider collider in extraColliders)
