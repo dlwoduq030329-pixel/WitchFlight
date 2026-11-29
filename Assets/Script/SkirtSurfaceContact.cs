@@ -58,9 +58,18 @@ public sealed class SkirtSurfaceContact : MonoBehaviour
         {
             var bones = panel.bones;
             bones[0].rotation = Quaternion.AngleAxis(-lift * panel.weight, model.right) * bones[0].rotation;
-            // Spread the return bend over the lower chain instead of folding it at one joint.
-            for (int i = 2; i < bones.Length - 1; i++)
-                bones[i].rotation = Quaternion.AngleAxis(lift * panel.weight * hemDrape / Mathf.Max(1, bones.Length - 3), model.right) * bones[i].rotation;
+            // Start draping immediately after the supported root. Leaving the first
+            // two segments straight projected the front hem too far past the knees.
+            // Keep the same total return angle and authored lengths; spread the bend
+            // toward the upper chain instead of stretching/scaling the skirt shorter.
+            int count = bones.Length - 2;
+            float weightSum = count * (count + 1f) * .5f;
+            for (int i = 1; i < bones.Length - 1; i++)
+            {
+                float share = (count - i + 1f) / Mathf.Max(1f, weightSum);
+                float angle = lift * panel.weight * hemDrape * share;
+                bones[i].rotation = Quaternion.AngleAxis(angle, model.right) * bones[i].rotation;
+            }
             // Sample between joints too: a shaft can cross a segment while both ends are outside.
             // Rotate rather than translate joints, so ruffles cannot bunch through shortened bones.
             for (int i = 3; i < bones.Length - 1; i++)
