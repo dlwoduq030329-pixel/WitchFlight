@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 90ab3516f95e401e9afdc6b12f972418, type: 3}
+  m_Name: BroomRidePoses
+  m_EditorClassIdentifier: 
+  poses:
+  - broomIndex: 2
+    mount:
+      position: {x: -0.01339328, y: 0.7411781, z: 0.1188107}
+      scale: {x: 1, y: 1, z: 1}
+      rotation: {x: 0.67322326, y: 0.16382748, z: -0.6526366, w: 0.30658844}
+    seat:
+      position: {x: 0.421, y: -0.177, z: -0.163}
+      scale: {x: 1, y: 1, z: 1}
+      rotation: {x: -0.4148125, y: 0.12131129, z: 0.717943, w: 0.54568493}
+    grip:
+      position: {x: 0.11730003, y: 0.06570013, z: -0.014000148}
+      scale: {x: 1, y: 1, z: 1}
+      rotation: {x: 0.000000029802319, y: -0.00000004470348, z: 0.059552364, w: 0.9982252}
+    broom:
+      position: {x: 0, y: 0, z: 0}
+      scale: {x: 0.9999996, y: 1.0000001, z: 1.0000002}
+      rotation: {x: -0, y: -0, z: -0, w: 1}
+    handContact:
+      position: {x: -0.013138261, y: 0.060527325, z: -0.029874314}
+      scale: {x: 1, y: 1, z: 1}
+      rotation: {x: 0, y: 0, z: 0, w: 1}
+    handWeight: 1
+    alignPelvis: 1
