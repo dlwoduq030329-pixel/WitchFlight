@@ -28,7 +28,8 @@ MonoBehaviour:
   - {fileID: 7833122117494664109}
   - {fileID: 11400001}
   - {fileID: 6806723471028590159}
-  m_RendererFeatureMap: ad6b866f10d7b46c41f3ad0000000000
+  - {fileID: 909112900000000002}
+  m_RendererFeatureMap: ad6b866f10d7b46c41f3ad00000000004f16f9eeee56765e02a839a95dd19d0c
   m_UseNativeRenderPass: 1
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
@@ -109,3 +110,18 @@ MonoBehaviour:
     BlurQuality: 0
     Falloff: 100
     SampleCount: -1
+--- !u!114 &909112900000000002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5ee5479704d546369a9b88b8a015059e, type: 3}
+  m_Name: CharacterPostProcessExclusion
+  m_EditorClassIdentifier: 
+  m_Active: 1
+  restoreShader: {fileID: 4800000, guid: 64c0264cb9fd402c8cbd60751ffebcb6, type: 3}
+  characterProfile: {fileID: 11400000, guid: 9c4bb87b357c49ce8a23c2c8c86a827c, type: 2}
