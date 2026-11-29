@@ -61,12 +61,8 @@ public sealed class FlightSkirtShapeLimit : MonoBehaviour
             Quaternion pose = Quaternion.AngleAxis(angle, j.flutterAxis) * j.bone.localRotation;
             j.bone.localRotation = Quaternion.RotateTowards(j.rotation, pose, bendLimit);
             j.bone.localPosition = j.position;
-            Vector3 world = j.bone.position;
-            // The pose limiter must not simply undo the solver's broom response.
-            if (wind != null) wind.ResolveBroomContact(ref world, .008f * Mathf.Abs(j.anchor.lossyScale.y));
-            Vector3 p = j.anchor.InverseTransformPoint(world);
-            j.bone.position = j.anchor.TransformPoint(j.anchorPosition +
-                Vector3.ClampMagnitude(p - j.anchorPosition, displacementLimit));
+            // Preserve authored segment lengths; final contact rotates the front chain.
         }
     }
 }
+
