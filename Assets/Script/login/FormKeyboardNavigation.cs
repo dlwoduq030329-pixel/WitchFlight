@@ -65,7 +65,7 @@ public sealed class FormKeyboardNavigation : MonoBehaviour
 
     private bool IsCurrentForm()
     {
-        if (MainRoomChatUI.BlocksLobbyInput) return false;
+        if (MainRoomChatUI.BlocksLobbyInput || DisplayCalibrationUI.IsOpen) return false;
         if (!isActiveAndEnabled || !gameObject.activeInHierarchy) return false;
         foreach (FormKeyboardNavigation other in activeForms)
             if (other != null && other != this && other.isActiveAndEnabled && other.gameObject.activeInHierarchy &&

@@ -16,6 +16,7 @@ public sealed class GraphicsSettingsUI : MonoBehaviour
 
     private void Awake()
     {
+        DisplayCalibrationUI.AddSettingsButton(transform);
         if (displayModeDropdown == null) displayModeDropdown = transform.Find("DisplayMode/Dropdown")?.GetComponent<TMP_Dropdown>();
         if (qualityDropdown == null) qualityDropdown = transform.Find("GraphicQuality/Dropdown")?.GetComponent<TMP_Dropdown>();
         if (postProcessingDropdown == null) postProcessingDropdown = transform.Find("PostProcessing/Dropdown")?.GetComponent<TMP_Dropdown>();

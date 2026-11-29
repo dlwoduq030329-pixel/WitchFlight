@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: de640fe3d0db1804a85f9fc8f5cadab6, type: 3}
   m_Name: Mobile_Renderer
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier:
   debugShaders:
     debugReplacementPS: {fileID: 4800000, guid: cf852408f2e174538bcd9b7fda1c5ae7, type: 3}
     hdrDebugViewPS: {fileID: 4800000, guid: 573620ae32aec764abd4d728906d2587, type: 3}
@@ -25,9 +25,10 @@ MonoBehaviour:
     probeSamplingDebugTexture: {fileID: 0}
     probeVolumeBlendStatesCS: {fileID: 0}
   m_RendererFeatures:
+  - {fileID: 909112900000000003}
   - {fileID: 2022932869723472889}
   - {fileID: 909112900000000002}
-  m_RendererFeatureMap: f9435420bae6121c02a839a95dd19d0c
+  m_RendererFeatureMap: 03a839a95dd19d0cf9435420bae6121c02a839a95dd19d0c
   m_UseNativeRenderPass: 1
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
@@ -64,7 +65,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a0ec52cecc795714f93f274c2e71e87b, type: 3}
   m_Name: GlobalVolumeFeature
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier:
   m_Active: 1
   _baseProfile: {fileID: 11400000, guid: f2d4d916a6612574cad220d125febbf2, type: 2}
 --- !u!114 &2022932869723472889
@@ -78,7 +79,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 9db1016136d43154e8bf8c1286cbfdf2, type: 3}
   m_Name: Suimono URP
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier:
   m_Active: 1
   underwaterShader: {fileID: 4800000, guid: e20fe82eb19925446924134634134636, type: 3}
   captureShader: {fileID: 4800000, guid: e1464e613487b1847a6550ac0c6c35b3, type: 3}
@@ -93,7 +94,22 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 5ee5479704d546369a9b88b8a015059e, type: 3}
   m_Name: CharacterPostProcessExclusion
-  m_EditorClassIdentifier: 
+  m_EditorClassIdentifier:
   m_Active: 1
   restoreShader: {fileID: 4800000, guid: 64c0264cb9fd402c8cbd60751ffebcb6, type: 3}
   characterProfile: {fileID: 11400000, guid: 9c4bb87b357c49ce8a23c2c8c86a827c, type: 2}
+
+--- !u!114 &909112900000000003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 41d5ba48e0ef4c02840ddd1aa03abebc, type: 3}
+  m_Name: DisplayCalibration
+  m_EditorClassIdentifier:
+  m_Active: 1
+  calibrationShader: {fileID: 4800000, guid: 127fe5ab92ed4c428a18245e998d96e6, type: 3}

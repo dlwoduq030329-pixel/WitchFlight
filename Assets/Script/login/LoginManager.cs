@@ -167,7 +167,7 @@ public partial class LoginManager : MonoBehaviour
     // UI 로그인 버튼에서 호출
     public void Login(string id, string password)
     {
-        if (IsLoggingIn || IsLoggingOut || IsSigningUp) return;
+        if (IsLoggingIn || IsLoggingOut || IsSigningUp || DisplayCalibrationUI.IsOpen) return;
         // After a profile-read failure, the existing Login button retries the data flow.
         if (IsLoggedIn) { OnLoginSuccess?.Invoke(); return; }
         if (string.IsNullOrWhiteSpace(id) ||
@@ -213,7 +213,15 @@ public partial class LoginManager : MonoBehaviour
                 SetLoginStatus(string.Empty);
                 Debug.Log("로그인 성공");
                 // Profile loading and lobby readiness still belong to LoginFlowController.
-                try { OnLoginSuccess?.Invoke(); }
+                try
+                {
+                    if (DisplayCalibration.IsConfiguredOnThisPC) OnLoginSuccess?.Invoke();
+                    else DisplayCalibrationUI.Show(() =>
+                    {
+                        if (this != null && IsLoggedIn && attempt == loginAttempt)
+                            OnLoginSuccess?.Invoke();
+                    }, required: true);
+                }
                 finally { loginLoading?.Dispose(); loginLoading = null; }
             }));
         }
@@ -235,7 +243,7 @@ public partial class LoginManager : MonoBehaviour
     // UI 회원가입 버튼에서 호출
     public void SignUp(string id, string password)
     {
-        if (IsLoggingOut || IsLoggingIn || IsSigningUp) return;
+        if (IsLoggingOut || IsLoggingIn || IsSigningUp || DisplayCalibrationUI.IsOpen) return;
         if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(password))
         {
             OnSignUpFailed?.Invoke("아이디와 비밀번호를 입력해주세요.");
@@ -274,7 +282,7 @@ public partial class LoginManager : MonoBehaviour
         IsSigningUp = false;
         signUpLoading?.Dispose();
         signUpLoading = null;
-        if (success) OnSignUpSuccess?.Invoke();
+        if (success) DisplayCalibrationUI.Show(() => { if (this != null) OnSignUpSuccess?.Invoke(); }, required: true);
         else OnSignUpFailed?.Invoke(message);
     }
 
