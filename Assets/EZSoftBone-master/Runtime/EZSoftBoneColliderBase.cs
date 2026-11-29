@@ -21,6 +21,8 @@ namespace EZhex1991.EZSoftBone
             EnabledColliders.Remove(this);
         }
 
+        public virtual bool AppliesTo(EZSoftBone solver) => true;
+
         public abstract void Collide(ref Vector3 position, float spacing);
     }
 }

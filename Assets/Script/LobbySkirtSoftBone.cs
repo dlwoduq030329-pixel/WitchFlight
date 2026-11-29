@@ -52,8 +52,49 @@ public sealed class LobbySkirtSoftBone : EZSoftBoneColliderBase
         public float modelRadius, radius;
     }
     private Capsule[] capsules;
+    private struct StaffContact { public Transform root; public Vector3 localA, localB, a, b; public float radius; }
+    private StaffContact[] staffs;
 
-    // Register only the locally owned active solver, not every remote avatar.
+    private void CacheStaffs()
+    {
+        var list = new System.Collections.Generic.List<StaffContact>();
+        if (equipment != null && equipment.ClothContactStaffs != null)
+            foreach (var item in equipment.ClothContactStaffs)
+            {
+                if (item == null) continue;
+                Bounds bounds = default; bool found = false;
+                foreach (var renderer in item.GetComponentsInChildren<MeshRenderer>(true))
+                    for (int corner = 0; corner < 8; corner++)
+                    {
+                        var sign = new Vector3((corner & 1) == 0 ? -1 : 1, (corner & 2) == 0 ? -1 : 1, (corner & 4) == 0 ? -1 : 1);
+                        var p = item.transform.InverseTransformPoint(renderer.transform.TransformPoint(renderer.localBounds.center + Vector3.Scale(renderer.localBounds.extents, sign)));
+                        if (!found) { bounds = new Bounds(p, Vector3.zero); found = true; } else bounds.Encapsulate(p);
+                    }
+                if (!found) continue;
+                var e = bounds.extents;
+                int axis = e.x >= e.y && e.x >= e.z ? 0 : e.y >= e.z ? 1 : 2;
+                var half = Vector3.zero; half[axis] = e[axis];
+                list.Add(new StaffContact { root = item.transform, localA = bounds.center - half, localB = bounds.center + half });
+            }
+        staffs = list.ToArray();
+    }
+
+    // Each character owns its cloth contacts; remote and offline avatars also need them.
+    public bool UseSeatedSurfaceCorrection
+    {
+        get
+        {
+            // Keep the explicit photo test, but do not lift skirts in lobby previews.
+            bool photoTest = motionRoot != null && motionRoot.GetComponent<BroomMountRig>() != null;
+            bool battle = flightMode && flightPlayer != null && flightPlayer.Object != null &&
+                flightPlayer.Object.IsValid && flightPlayer.IsAlive && BattleManager.Instance != null;
+            if (!photoTest && !battle) return false;
+            var broom = equipment != null ? equipment.VisibleBroomForCloth : null;
+            return broom != null && equipment.SupportsIndependentBroomMount(broom);
+        }
+    }
+
+    public override bool AppliesTo(EZSoftBone target) => target == solver;
     private new void OnEnable() { }
     private new void OnDisable() { StopSimulation(); }
     private void Awake()
@@ -62,19 +103,25 @@ public sealed class LobbySkirtSoftBone : EZSoftBoneColliderBase
         { enabled = false; return; }
         owner = motionRoot.GetComponent<NetworkObject>();
         if (flightMode) flightPlayer = motionRoot.GetComponent<Player>();
-        if (flightMode) equipment = motionRoot.GetComponentInChildren<PlayerEquipment>(true);
+        equipment = motionRoot.GetComponentInChildren<PlayerEquipment>(true);
+        CacheStaffs();
         solver.enabled = false;
         if (flightMode) solver.sleepThreshold = Mathf.Min(solver.sleepThreshold, 1e-8f);
         solver.customForce = GetWind;
+        var surface = GetComponent<SkirtSurfaceContact>();
+        if (surface == null) surface = gameObject.AddComponent<SkirtSurfaceContact>();
+        surface.Initialize(this, solver, motionRoot);
         hips = bodyAnimator.GetBoneTransform(HumanBodyBones.Hips);
         if (hips != null) pelvisAxes = Quaternion.Inverse(hips.rotation) * motionRoot.rotation;
-        capsules = new Capsule[7];
+        capsules = new Capsule[9];
         Cache(0, HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg, thighRadius);
         Cache(1, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, thighRadius);
         Cache(2, HumanBodyBones.LeftLowerLeg, HumanBodyBones.LeftFoot, .055f);
         Cache(3, HumanBodyBones.RightLowerLeg, HumanBodyBones.RightFoot, .055f);
         Cache(4, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, armRadius);
         Cache(5, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, armRadius);
+        Cache(7, HumanBodyBones.LeftHand, HumanBodyBones.LeftMiddleProximal, .045f);
+        Cache(8, HumanBodyBones.RightHand, HumanBodyBones.RightMiddleProximal, .045f);
     }
     private void Cache(int i, HumanBodyBones from, HumanBodyBones to, float radius)
     {
@@ -83,12 +130,19 @@ public sealed class LobbySkirtSoftBone : EZSoftBoneColliderBase
     }
     private void LateUpdate()
     {
-        bool active = owner != null && owner.IsValid && owner.HasInputAuthority && skirt.enabled && skirt.isVisible;
+        bool active = skirt != null && skirt.enabled && skirt.gameObject.activeInHierarchy && skirt.isVisible;
         if (!active) { StopSimulation(); return; }
         FlightBoostAmount = Mathf.MoveTowards(FlightBoostAmount,
-            flightPlayer != null && flightPlayer.IsVisualBoostActive ? 1f : 0f, Time.deltaTime * 5f);
+            flightPlayer != null && owner != null && owner.IsValid && flightPlayer.IsVisualBoostActive ? 1f : 0f, Time.deltaTime * 5f);
         float scale = Mathf.Max(.001f, Mathf.Abs((flightMode ? bodyAnimator.transform : motionRoot).lossyScale.y));
         UpdateBroomContact(scale);
+        for (int i = 0; i < staffs.Length; i++)
+        {
+            var staff = staffs[i];
+            staff.radius = staff.root != null && staff.root.gameObject.activeInHierarchy ? (.028f + clearance) * scale : 0f;
+            if (staff.radius > 0f) { staff.a = staff.root.TransformPoint(staff.localA); staff.b = staff.root.TransformPoint(staff.localB); }
+            staffs[i] = staff;
+        }
         for (int i = 0; i < capsules.Length; i++)
         {
             if (capsules[i].from == null || capsules[i].to == null) continue;
@@ -140,8 +194,8 @@ public sealed class LobbySkirtSoftBone : EZSoftBoneColliderBase
     private void UpdateBroomContact(float scale)
     {
         broomWorldRadius = 0f;
-        if (!flightMode || !broomContact || equipment == null) return;
-        GameObject selected = equipment.CurrentBroomObject;
+        if (!broomContact || equipment == null) return;
+        GameObject selected = equipment.VisibleBroomForCloth;
         if (selected != currentBroom)
         {
             currentBroom = selected;
@@ -208,6 +262,28 @@ public sealed class LobbySkirtSoftBone : EZSoftBoneColliderBase
             position = closest + (away.sqrMagnitude > .000001f ? away.normalized : motionRoot.forward) * r;
         }
         ResolveBroomContact(ref position, spacing);
+        foreach (var staff in staffs)
+        {
+            if (staff.radius <= 0f) continue;
+            Vector3 axis = staff.b - staff.a;
+            Vector3 closest = staff.a + axis * (axis.sqrMagnitude > .000001f ? Mathf.Clamp01(Vector3.Dot(position - staff.a, axis) / axis.sqrMagnitude) : 0f);
+            Vector3 away = position - closest;
+            float radius = staff.radius + spacing;
+            if (away.sqrMagnitude < radius * radius)
+                position = closest + (away.sqrMagnitude > .000001f ? away.normalized : motionRoot.up) * radius;
+        }
+    }
+    // A broom projection can re-enter a thigh capsule (and vice versa).
+    // Bounded iterations resolve these overlapping constraints after visual flutter.
+    public void ResolveFinalContact(ref Vector3 position, float spacing)
+    {
+        if (!running) return;
+        for (int iteration = 0; iteration < 4; iteration++)
+        {
+            Vector3 before = position;
+            Collide(ref position, spacing);
+            if ((position - before).sqrMagnitude < 0.00000001f) break;
+        }
     }
     private void OnDestroy()
     {
