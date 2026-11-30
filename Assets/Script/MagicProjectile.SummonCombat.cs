@@ -26,7 +26,7 @@ public partial class MagicProjectile
     [Networked] public float SummonHealthLimit { get; private set; }
     public virtual float SummonMaxHealth => SummonHealthLimit > 0f ? SummonHealthLimit : (PresentationStats.summonChannelHealth > 0 ? PresentationStats.summonChannelHealth : 50f);
     public virtual float SummonHealthFraction => IsLiveSummon ? Mathf.Clamp01(1f - SummonDamageTaken / SummonMaxHealth) : 0f;
-    public static IEnumerable<MagicProjectile> ActiveProjectiles => active;
+    public static ReadOnlySetView<MagicProjectile> ActiveProjectiles => new(active);
     public virtual bool IsLiveSummon => Object != null && Object.IsValid &&
         ConstructKind == MagicConstructKind.Summon && !Finished;
     public virtual float SummonHitRadius => Mathf.Max(.05f,

@@ -7,7 +7,7 @@ public partial class PlayerData
 {
     // This object survives character respawns and all three rounds. Never save to DataConfig/BACKND.
     private static readonly HashSet<PlayerData> perkPlayers = new();
-    public static IEnumerable<PlayerData> PerkPlayers => perkPlayers;
+    public static ReadOnlySetView<PlayerData> PerkPlayers => new(perkPlayers);
     private static readonly Dictionary<(NetworkRunner, PlayerRef), PlayerData> framePlayerLookup = new();
     private static int playerLookupFrame = -1;
     public static PlayerData FindPerkData(NetworkRunner runner, PlayerRef player)

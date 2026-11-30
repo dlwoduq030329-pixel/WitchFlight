@@ -346,7 +346,7 @@ public partial class Player : NetworkBehaviour, IAfterRender, IBeforeAllTicks, I
     }
 
     private static readonly System.Collections.Generic.HashSet<Player> combatants = new();
-    public static System.Collections.Generic.IEnumerable<Player> ActiveCombatants => combatants;
+    public static ReadOnlySetView<Player> ActiveCombatants => new(combatants);
     private MagicTestBot testBot;
     public bool IsTestBot => testBot != null;
 

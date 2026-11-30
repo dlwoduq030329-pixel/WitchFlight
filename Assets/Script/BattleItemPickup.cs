@@ -42,7 +42,7 @@ public sealed class BattleItemPickup : NetworkBehaviour
     private bool? displayedVisibility;
     private Vector3 PickupPoint => transform.TransformPoint(pickupOffset);
     private static readonly HashSet<BattleItemPickup> activeItems = new();
-    public static IEnumerable<BattleItemPickup> ActiveItems => activeItems;
+    public static ReadOnlySetView<BattleItemPickup> ActiveItems => new(activeItems);
     public Vector3 BotPickupPoint => PickupPoint;
     public float BotPickupRadius => pickupRadius;
     public bool IsAvailableHealth(NetworkRunner runner) => ready && isActiveAndEnabled &&
