@@ -19,6 +19,12 @@ public sealed class VisionBookOrbit : MonoBehaviour
     private VisionPageEnergy[] energy;
     private VisionEmpoweredElectricity electricity;
     private readonly System.Collections.Generic.List<Material> glowMaterials = new();
+    // Per-frame write caches: identical values are skipped, never altered.
+    private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+    private bool[][] glowHasEmission;
+    private bool[] hasLastEmission, hasLastLight;
+    private Color[] lastEmission, lastLightColor;
+    private float[] lastLightIntensity, lastLightRange;
     private void Awake() { player = GetComponent<Player>(); }
     private void LateUpdate()
     {
@@ -54,14 +60,24 @@ public sealed class VisionBookOrbit : MonoBehaviour
             float eased = progress * progress * progress * (progress * (progress * 6f - 15f) + 10f);
             float unfolding = Mathf.Lerp(startOpenness[i], open ? 1f : 0f, eased);
             openness[i] = unfolding;
-            pageLights[i].intensity = s.pageLightIntensity * unfolding;
-            pageLights[i].range = s.pageLightRange;
-            pageLights[i].color = s.pageGlowColor;
-            pageLights[i].enabled = unfolding > .001f;
-            foreach (var mat in glowingPages[i])
+            float lightIntensity = s.pageLightIntensity * unfolding;
+            float lightRange = s.pageLightRange;
+            Color lightColor = s.pageGlowColor;
+            var pageLight = pageLights[i];
+            if (!hasLastLight[i] || lastLightIntensity[i] != lightIntensity) { pageLight.intensity = lightIntensity; lastLightIntensity[i] = lightIntensity; }
+            if (!hasLastLight[i] || lastLightRange[i] != lightRange) { pageLight.range = lightRange; lastLightRange[i] = lightRange; }
+            if (!hasLastLight[i] || !ExactlyEqual(lastLightColor[i], lightColor)) { pageLight.color = lightColor; lastLightColor[i] = lightColor; }
+            hasLastLight[i] = true;
+            bool lightEnabled = unfolding > .001f;
+            if (pageLight.enabled != lightEnabled) pageLight.enabled = lightEnabled;
+            Color emission = s.pageGlowColor * (s.pageGlowIntensity * unfolding);
+            if (!hasLastEmission[i] || !ExactlyEqual(lastEmission[i], emission))
             {
-                Color emission = s.pageGlowColor * (s.pageGlowIntensity * unfolding);
-                if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", emission);
+                var glows = glowingPages[i];
+                var hasEmission = glowHasEmission[i];
+                for (int m = 0; m < glows.Length; m++)
+                    if (hasEmission[m]) glows[m].SetColor(EmissionColorId, emission);
+                lastEmission[i] = emission; hasLastEmission[i] = true;
             }
             if (animatedViews[i] != null)
             {
@@ -114,6 +130,8 @@ public sealed class VisionBookOrbit : MonoBehaviour
             if (energy[i].HasSource) pageLights[i].transform.position = energy[i].SourcePosition + Vector3.up * .06f;
         }
     }
+    // Unity's Color == is approximate; compare components exactly so no write is ever skipped wrongly.
+    private static bool ExactlyEqual(Color a, Color b) => a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
     private void SetVisible(bool value)
     {
         if (books == null) return;
@@ -131,6 +149,10 @@ public sealed class VisionBookOrbit : MonoBehaviour
         closedViews = new GameObject[count]; openViews = new GameObject[count];
         animatedViews = new GameObject[count]; sampledOpenness = new float[count];
         pageLights = new Light[count]; glowingPages = new Material[count][];
+        glowHasEmission = new bool[count][];
+        hasLastEmission = new bool[count]; hasLastLight = new bool[count];
+        lastEmission = new Color[count]; lastLightColor = new Color[count];
+        lastLightIntensity = new float[count]; lastLightRange = new float[count];
         energy = new VisionPageEnergy[count];
         if (cover == null)
         {
@@ -196,6 +218,10 @@ public sealed class VisionBookOrbit : MonoBehaviour
             if (changed) renderer.sharedMaterials = materials;
         }
         glowingPages[index] = owned.ToArray();
+        // Owned copies never change shader, so the property check is stable for their lifetime.
+        glowHasEmission[index] = new bool[glowingPages[index].Length];
+        for (int m = 0; m < glowingPages[index].Length; m++)
+            glowHasEmission[index][m] = glowingPages[index][m].HasProperty(EmissionColorId);
         energy[index] = root.gameObject.AddComponent<VisionPageEnergy>();
     }
     private static void Part(Transform parent, Vector3 position, Vector3 scale, Material material)
@@ -240,10 +266,16 @@ internal sealed class VisionPageEnergy : MonoBehaviour
         public readonly System.Collections.Generic.List<int> triangles = new();
         public readonly System.Collections.Generic.List<int> scratch = new();
         public int[] slots;
+        // BakeMesh copies the shared mesh's index buffer, so triangles only change with the source mesh.
+        private Mesh triangleSource;
+        private bool hasTriangles;
         public void Refresh()
         {
-            if (renderer is SkinnedMeshRenderer skin) skin.BakeMesh(mesh);
+            Mesh source = mesh;
+            if (renderer is SkinnedMeshRenderer skin) { skin.BakeMesh(mesh); source = skin.sharedMesh; }
             mesh.GetVertices(vertices);
+            if (hasTriangles && ReferenceEquals(source, triangleSource) && source != null) return;
+            triangleSource = source; hasTriangles = true;
             triangles.Clear();
             foreach (int slot in slots)
             {
@@ -254,6 +286,7 @@ internal sealed class VisionPageEnergy : MonoBehaviour
         }
     }
     private LineRenderer[] lines;
+    private readonly int[] lineCounts = new int[Strands];
     private Material material, runeMaterial;
     private ParticleSystem runes;
     private float runeBudget;
@@ -277,15 +310,20 @@ internal sealed class VisionPageEnergy : MonoBehaviour
             if (!page.renderer.gameObject.activeInHierarchy || !page.renderer.enabled || page.triangles.Count < 3) continue;
             // Pick an actual page triangle, favouring its exposed side facing the reader.
             Vector3 reader = transform.parent != null ? transform.parent.position + Vector3.up * VisionBookSettings.Default.shoulderHeight : transform.position;
+            // Loop-invariant values hoisted; one matrix replaces 72 TransformPoint calls.
+            Matrix4x4 toWorld = page.renderer.transform.localToWorldMatrix;
+            var pageTriangles = page.triangles;
+            var pageVertices = page.vertices;
+            int triangleCount = pageTriangles.Count / 3;
+            float u = .2f + .35f * Mathf.Repeat(strand * .618034f, 1f);
+            float v = .2f + .2f * Mathf.Repeat(strand * .381966f, 1f);
             for (int attempt = 0; attempt < 24; attempt++)
             {
-                int triangle = ((strand * 37 + attempt * 13) % (page.triangles.Count / 3)) * 3;
-                Vector3 a = page.renderer.transform.TransformPoint(page.vertices[page.triangles[triangle]]);
-                Vector3 b = page.renderer.transform.TransformPoint(page.vertices[page.triangles[triangle + 1]]);
-                Vector3 c = page.renderer.transform.TransformPoint(page.vertices[page.triangles[triangle + 2]]);
+                int triangle = ((strand * 37 + attempt * 13) % triangleCount) * 3;
+                Vector3 a = toWorld.MultiplyPoint3x4(pageVertices[pageTriangles[triangle]]);
+                Vector3 b = toWorld.MultiplyPoint3x4(pageVertices[pageTriangles[triangle + 1]]);
+                Vector3 c = toWorld.MultiplyPoint3x4(pageVertices[pageTriangles[triangle + 2]]);
                 Vector3 normal = Vector3.Cross(b - a, c - a).normalized;
-                float u = .2f + .35f * Mathf.Repeat(strand * .618034f, 1f);
-                float v = .2f + .2f * Mathf.Repeat(strand * .381966f, 1f);
                 point = a * (1 - u - v) + b * u + c * v;
                 if (Vector3.Dot(normal, reader - point) > 0 || attempt == 23)
                 {
@@ -443,7 +481,10 @@ internal sealed class VisionPageEnergy : MonoBehaviour
         for (int i = 0; i < Strands; i++)
         {
             float phase = i * 2.39996f;
-            PagePoint(i, out Vector3 source);
+            // Strand 0 was already sampled as origin this frame; nothing in between moves the pages.
+            Vector3 source;
+            if (i == 0) source = origin;
+            else PagePoint(i, out source);
             births[i, head] = source;
             int used = 0;
             for (int j = 0; j < count; j++)
@@ -467,8 +508,9 @@ internal sealed class VisionPageEnergy : MonoBehaviour
             Color color = s.pageGlowColor * 2f; color.a = strength * .3f;
             line.startColor = color;
             Color tip = s.arcaneBlueColor * 2f; tip.a = 0f; line.endColor = tip;
-            line.positionCount = used;
-            for (int j = 0; j < used; j++) line.SetPosition(j, vertices[j]);
+            if (lineCounts[i] != used) { line.positionCount = used; lineCounts[i] = used; }
+            // SetPositions copies only the first positionCount entries of the reused array.
+            line.SetPositions(vertices);
         }
     }
     private void OnDisable()
@@ -500,6 +542,8 @@ internal sealed class VisionEmpoweredElectricity
     private Material auraMaterial;
     private Mesh auraMesh;
     private Vector3[] auraRestVertices, auraDeformedVertices;
+    private static readonly int AuraTintId = Shader.PropertyToID("_AuraTint"), AuraBlueId = Shader.PropertyToID("_AuraBlue"),
+        AuraClockId = Shader.PropertyToID("_AuraClock"), AuraOpacityId = Shader.PropertyToID("_AuraOpacity");
     private readonly Player auraPlayer;
     private Transform auraVeil;
     private VisionWandFocus wandFocus;
@@ -767,9 +811,9 @@ internal sealed class VisionEmpoweredElectricity
         if (auraVeil == null) return;
         auraVeil.SetPositionAndRotation(Anchor(7)-Vector3.up*.55f,Quaternion.identity);
         auraVeil.localScale = new Vector3(s.chargedEnergyWidth/.7f,s.chargedEnergyHeight,s.chargedEnergyWidth/.7f);
-        auraMaterial.SetColor("_AuraTint",s.chargedAuraColor*s.chargedAuraIntensity);
-        auraMaterial.SetColor("_AuraBlue",s.arcaneBlueColor*s.chargedAuraIntensity);
-        auraMaterial.SetFloat("_AuraClock",auraElapsed*s.chargedEnergyRiseSpeed/Mathf.Max(.1f,s.chargedEnergyHeight));
+        auraMaterial.SetColor(AuraTintId,s.chargedAuraColor*s.chargedAuraIntensity);
+        auraMaterial.SetColor(AuraBlueId,s.arcaneBlueColor*s.chargedAuraIntensity);
+        auraMaterial.SetFloat(AuraClockId,auraElapsed*s.chargedEnergyRiseSpeed/Mathf.Max(.1f,s.chargedEnergyHeight));
         Vector3 delta = hasAuraPosition ? owner.position-previousAuraPosition : Vector3.zero;
         bool teleported = delta.sqrMagnitude > 100f;
         Vector3 velocity = teleported ? Vector3.zero : delta/Mathf.Max(.001f,Time.deltaTime);
@@ -780,16 +824,26 @@ internal sealed class VisionEmpoweredElectricity
         Vector3 targetBend = Vector3.ClampMagnitude(-velocity*s.chargedAuraDrag,s.chargedAuraMaxBend);
         auraBend = Vector3.SmoothDamp(auraBend,targetBend,ref auraBendVelocity,.2f,Mathf.Infinity,Time.deltaTime);
         // Deform the actual mesh, including its visible lower half. No per-frame arrays.
+        // The offset depends only on the vertex height, so it is computed once per ring
+        // (every vertex of a ring shares the exact same h) with one cached world-to-local matrix.
+        Matrix4x4 toLocal = auraVeil.worldToLocalMatrix;
+        float offsetHeight = float.NaN;
+        Vector3 offset = Vector3.zero;
         for (int i = 0; i < auraRestVertices.Length; i++)
         {
             Vector3 rest = auraRestVertices[i];
             float h = rest.y;
-            float weight = Mathf.SmoothStep(0f,1f,Mathf.Clamp01(h/.65f));
-            Vector3 sway = new Vector3(Mathf.Sin(auraElapsed*2.3f-h*4f),0,Mathf.Cos(auraElapsed*1.7f-h*3f))*.045f;
-            auraDeformedVertices[i] = rest + auraVeil.InverseTransformVector((auraBend+sway)*weight);
+            if (h != offsetHeight)
+            {
+                float weight = Mathf.SmoothStep(0f,1f,Mathf.Clamp01(h/.65f));
+                Vector3 sway = new Vector3(Mathf.Sin(auraElapsed*2.3f-h*4f),0,Mathf.Cos(auraElapsed*1.7f-h*3f))*.045f;
+                offset = toLocal.MultiplyVector((auraBend+sway)*weight);
+                offsetHeight = h;
+            }
+            auraDeformedVertices[i] = rest + offset;
         }
         auraMesh.vertices = auraDeformedVertices;
-        auraMaterial.SetFloat("_AuraOpacity",s.chargedAuraOpacity);
+        auraMaterial.SetFloat(AuraOpacityId,s.chargedAuraOpacity);
         if (auraMotes == null) return;
         if (!auraMotes.isPlaying) auraMotes.Play();
         moteBudget = Mathf.Min(4f,moteBudget+Time.deltaTime*s.chargedAuraMoteRate);

@@ -49,8 +49,13 @@ public sealed class CombatAudioFeedback : MonoBehaviour
             lockFailure = owner.LockFailureSequence;
             if (IsLocal) BattleAudio.Play(BattleSound.LockFailed, local: true);
         }
-        bool nextCharge = gameplay && IsLocal && owner.SelectedMagicStats.requiresTarget &&
-            !owner.SelectedMagicStats.TargetsAllies && (owner.LockProgress > 0f || owner.IsFullyLocked);
+        bool nextCharge = false;
+        if (gameplay && IsLocal)
+        {
+            // SelectedMagicStats rebuilds a perk-adjusted struct; evaluate it once per frame.
+            MagicStatEntry selected = owner.SelectedMagicStats;
+            nextCharge = selected.requiresTarget && !selected.TargetsAllies && (owner.LockProgress > 0f || owner.IsFullyLocked);
+        }
         if (!nextCharge) lockLoop.Stop();
         else if (!lockLoop.IsActive) lockLoop = BattleAudio.StartLoop(BattleSound.LockCharging, null, true);
         charging = nextCharge;
@@ -77,14 +82,17 @@ public sealed class CombatAudioFeedback : MonoBehaviour
                 channelLoop = BattleAudio.StartMagicLoop(channel, MagicSound.ChannelLoop, owner.MagicCastAnchor);
             }
         }
+        bool burning = false, burnSampled = false;
         for (int i = 0; i < statuses.Length; i++)
         {
             bool active = gameplay && StatusActive(i);
             if (active && !statuses[i] && statusTypes[i] != StatusEffectType.Burn) Sound(statusSounds[i]);
             statuses[i] = active;
+            // The Burn slot already queried HasStatusEffect(Burn) this frame; reuse it.
+            if (statusTypes[i] == StatusEffectType.Burn) { burning = active; burnSampled = true; }
         }
         // Burn audio follows the replicated perk-created status, not ordinary fire hits.
-        bool burning = gameplay && owner.HasStatusEffect(StatusEffectType.Burn);
+        if (!burnSampled) burning = gameplay && owner.HasStatusEffect(StatusEffectType.Burn);
         if (!burning) burnLoop.Stop();
         else if (!burnLoop.IsActive) burnLoop = BattleAudio.StartLoop(BattleSound.Burn, transform, IsLocal);
         bool recoveringMana = gameplay && owner.HasManaBuff;

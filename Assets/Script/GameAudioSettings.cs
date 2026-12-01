@@ -66,6 +66,8 @@ public static class GameAudioSettings
 public sealed class GameAudioRouting : MonoBehaviour
 {
     private float nextScan;
+    [Tooltip("씬의 AudioSource 믹서 그룹 연결을 다시 검사하는 간격(초).")]
+    [SerializeField, Min(.05f)] private float scanInterval = .5f;
     private readonly AudioSceneComponents<AudioSource> sources = new();
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Boot()
@@ -79,7 +81,7 @@ public sealed class GameAudioRouting : MonoBehaviour
     private void Update()
     {
         if (Time.unscaledTime < nextScan) return;
-        nextScan = Time.unscaledTime + .5f;
+        nextScan = Time.unscaledTime + scanInterval;
         Scan();
     }
     private void Scan()
@@ -87,8 +89,12 @@ public sealed class GameAudioRouting : MonoBehaviour
         foreach (var source in sources.Collect(gameObject.scene))
         {
             if (source == null) continue;
-            if (source.GetComponent<Photon.Voice.Unity.Speaker>() != null) continue;
-            if (GameAudioSettings.IsLegacyVoiceGroup(source.outputAudioMixerGroup))
+            // Already routed to a non-legacy group: every branch below would leave it untouched.
+            AudioMixerGroup group = source.outputAudioMixerGroup;
+            if (group != null && !GameAudioSettings.IsLegacyVoiceGroup(group)) continue;
+            // TryGetComponent: a missing Speaker does not allocate a fake-null in the Editor.
+            if (source.TryGetComponent<Photon.Voice.Unity.Speaker>(out _)) continue;
+            if (GameAudioSettings.IsLegacyVoiceGroup(group))
                 source.outputAudioMixerGroup = GameAudioSettings.Group(GameAudioCategory.SFX);
             if (source.outputAudioMixerGroup != null) continue;
             var tag = source.GetComponentInParent<AudioCategory>();

@@ -201,11 +201,14 @@ internal sealed class PlayerDirectionalBlur : IDisposable
         !source.renderer.forceRenderingOff && source.renderer.gameObject.activeInHierarchy && source.Mesh != null &&
         source.renderer.shadowCastingMode != ShadowCastingMode.ShadowsOnly && (camera.cullingMask & (1 << source.renderer.gameObject.layer)) != 0;
 
+    // Renderers outside the camera frustum write no mask pixels; skipping them leaves the mask identical.
+    private static readonly Plane[] frustumPlanes = new Plane[6];
     internal void DrawMask(RasterCommandBuffer cmd, Camera camera, Texture depth)
     {
+        GeometryUtility.CalculateFrustumPlanes(camera, frustumPlanes);
         foreach (Source source in sources)
         {
-            if (!IsVisible(source, camera)) continue;
+            if (!IsVisible(source, camera) || !GeometryUtility.TestPlanesAABB(frustumPlanes, source.renderer.bounds)) continue;
             int count = Mathf.Min(source.Mesh.subMeshCount, source.masks.Length);
             for (int i = 0; i < count; i++)
             {

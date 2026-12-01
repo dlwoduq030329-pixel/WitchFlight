@@ -44,6 +44,13 @@ public sealed class GameAudioContext : MonoBehaviour
     private bool loginLookupPending = true;
     private static readonly Unity.Profiling.ProfilerMarker ScanMarker = new("WitchFlight.AudioContextScan");
     private float nextScan;
+    [Tooltip("씬 UI/BGM 소스를 다시 검색하는 간격(초). 새로 생긴 버튼·팝업·BGM이 이 시간 안에 연결됩니다.")]
+    [SerializeField, Min(.05f)] private float scanInterval = .5f;
+    // RectTransforms already rejected as non-panels. Names never change after the
+    // synchronous Instantiate+rename, so skipping them avoids a t.name string per UI
+    // element per scan. Rebuilt from the live scan each time, so destroyed entries drop out.
+    private HashSet<Transform> rejectedRects = new(), rejectedRectsNext = new();
+    private readonly HashSet<AudioClip> musicClips = new();
     private readonly AudioSceneComponents<Selectable> controls = new();
     private readonly AudioSceneComponents<RectTransform> rectangles = new();
     private readonly AudioSceneComponents<AudioSource> sources = new();
@@ -64,7 +71,7 @@ public sealed class GameAudioContext : MonoBehaviour
     private void Scan()
     {
         using var marker = ScanMarker.Auto();
-        nextScan = Time.unscaledTime + .5f;
+        nextScan = Time.unscaledTime + scanInterval;
         if (loginLookupPending)
         {
             loginLookupPending = false;
@@ -77,11 +84,12 @@ public sealed class GameAudioContext : MonoBehaviour
         foreach (Selectable control in sceneControls)
         {
             if (control == null) continue;
+            // TryGetComponent: a missing component does not allocate a fake-null in the Editor.
             if ((control is Toggle || control is TMPro.TMP_Dropdown || control is Dropdown) &&
-                control.GetComponent<GameUIInteractionSound>() == null)
+                !control.TryGetComponent<GameUIInteractionSound>(out _))
                 control.gameObject.AddComponent<GameUIInteractionSound>();
             if ((control is TMPro.TMP_InputField || control is InputField) &&
-                control.GetComponent<GameUITypingSound>() == null)
+                !control.TryGetComponent<GameUITypingSound>(out _))
                 control.gameObject.AddComponent<GameUITypingSound>();
         }
         for (int i = buttons.Count - 1; i >= 0; i--)
@@ -117,13 +125,20 @@ public sealed class GameAudioContext : MonoBehaviour
                 panels.RemoveAt(i);
             }
         foreach (Panel panel in panels) panel.name = CleanName(panel.transform);
+        rejectedRectsNext.Clear();
         foreach (RectTransform t in rectangles.Collect(gameObject.scene))
         {
             if (t == null || knownPanels.Contains(t)) continue;
+            if (rejectedRects.Contains(t)) { rejectedRectsNext.Add(t); continue; }
             string name = CleanName(t);
             bool popup = IsPopup(name);
             bool attendance = name == "SuccessPopup" && HasAncestor(t, "ChoolsukUI");
-            if (!popup && !attendance && name != "StoreUI" && name != "CustumUI" && name != "IntroUI" && name != "RobbyUI" && name != "WatingRoomUI" && name != "WaitingRoomUI" && name != "MatchingWaitingUI") continue;
+            if (!popup && !attendance && name != "StoreUI" && name != "CustumUI" && name != "IntroUI" && name != "RobbyUI" && name != "WatingRoomUI" && name != "WaitingRoomUI" && name != "MatchingWaitingUI")
+            {
+                // SuccessPopup also depends on its ancestors, which can change; keep re-checking it.
+                if (name != "SuccessPopup") rejectedRectsNext.Add(t);
+                continue;
+            }
             if (!knownPanels.Add(t)) continue;
             // A nested popup container must not replay its parent's opening sound.
             bool nestedPopup = false;
@@ -132,6 +147,7 @@ public sealed class GameAudioContext : MonoBehaviour
             panels.Add(new Panel { transform = t, name = name, wasVisible = !scanned && t.gameObject.activeInHierarchy,
                 openSound = attendance ? BattleSound.AttendanceSuccess : popup && !nestedPopup ? BattleSound.UIPopup : null });
         }
+        (rejectedRects, rejectedRectsNext) = (rejectedRectsNext, rejectedRects);
         scanned = true;
     }
 
@@ -144,19 +160,21 @@ public sealed class GameAudioContext : MonoBehaviour
                 authoredMusic.RemoveAt(i);
             }
         if (table == null) return;
+        // One set lookup per source instead of a linear clip comparison per table entry.
+        musicClips.Clear();
+        if (table.music != null)
+            foreach (GameMusicEntry entry in table.music)
+                if (entry != null && entry.clip != null) musicClips.Add(entry.clip);
         foreach (AudioSource source in sources.Collect(gameObject.scene))
         {
-            if (source == null || source == music || source.clip == null || managedMusic.Contains(source)) continue;
-            foreach (GameMusicEntry entry in table.music)
-            {
-                if (entry == null || entry.clip == null || source.clip != entry.clip) continue;
-                authoredMusic.Add(new AuthoredMusic { source = source, enabled = source.enabled, playOnAwake = source.playOnAwake });
-                managedMusic.Add(source);
-                source.Stop();
-                source.playOnAwake = false;
-                source.enabled = false;
-                break;
-            }
+            if (source == null || source == music || managedMusic.Contains(source)) continue;
+            AudioClip clip = source.clip;
+            if (clip == null || !musicClips.Contains(clip)) continue;
+            authoredMusic.Add(new AuthoredMusic { source = source, enabled = source.enabled, playOnAwake = source.playOnAwake });
+            managedMusic.Add(source);
+            source.Stop();
+            source.playOnAwake = false;
+            source.enabled = false;
         }
     }
 
