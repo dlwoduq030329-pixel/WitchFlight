@@ -32,6 +32,8 @@ public sealed class LobbySkirtSoftBone : EZSoftBoneColliderBase
     [SerializeField] private bool broomContact = true;
     [SerializeField, Min(0f)] private float broomRadius = .045f;
     [SerializeField] private Vector3 broomContactOffset;
+    [Tooltip("로비 미리보기에서도 빗자루에 앉은 자세면 앞치마를 허벅지 위로 들어 올립니다. 끄면 이전처럼 전투에서만 들어 올립니다.")]
+    [SerializeField] private bool seatedCorrectionInLobby = true;
     private PlayerEquipment equipment;
     private GameObject currentBroom;
     private struct BroomShape { public Vector3 start, end; public bool valid; }
@@ -84,13 +86,14 @@ public sealed class LobbySkirtSoftBone : EZSoftBoneColliderBase
     {
         get
         {
-            // Keep the explicit photo test, but do not lift skirts in lobby previews.
             bool photoTest = motionRoot != null && motionRoot.GetComponent<BroomMountRig>() != null;
             bool battle = flightMode && flightPlayer != null && flightPlayer.Object != null &&
                 flightPlayer.Object.IsValid && flightPlayer.IsAlive && BattleManager.Instance != null;
-            if (!photoTest && !battle) return false;
+            bool lobby = seatedCorrectionInLobby && BattleManager.Instance == null;
+            if (!photoTest && !battle && !lobby) return false;
+            // Lift follows the thigh bend, so standing riders (robot/cleaner) get no lift.
             var broom = equipment != null ? equipment.VisibleBroomForCloth : null;
-            return broom != null && equipment.SupportsIndependentBroomMount(broom);
+            return broom != null;
         }
     }
 

@@ -25,6 +25,9 @@ public partial class LoginManager : MonoBehaviour
     [Header("Request timeouts (real seconds)")]
     [SerializeField, Min(5f)] private float initializationTimeout = 20f;
     [SerializeField, Min(5f)] private float loginTimeout = 20f;
+    [Header("화면 밝기 설정창")]
+    [Tooltip("켜면 회원가입 직후와, 이 PC에서 밝기를 저장한 적이 없을 때 로그인 직후 화면 밝기 설정창을 띄웁니다. 끄면 띄우지 않고 바로 다음 단계로 진행합니다. (그래픽 설정의 밝기 조절 버튼은 영향 없음)")]
+    [SerializeField] private bool showDisplayCalibrationOnEntry = true;
     public string LoginStatus { get; private set; } = string.Empty;
     public UnityEvent<string> OnLoginStatusChanged = new UnityEvent<string>();
 
@@ -215,7 +218,7 @@ public partial class LoginManager : MonoBehaviour
                 // Profile loading and lobby readiness still belong to LoginFlowController.
                 try
                 {
-                    if (DisplayCalibration.IsConfiguredOnThisPC) OnLoginSuccess?.Invoke();
+                    if (!showDisplayCalibrationOnEntry || DisplayCalibration.IsConfiguredOnThisPC) OnLoginSuccess?.Invoke();
                     else DisplayCalibrationUI.Show(() =>
                     {
                         if (this != null && IsLoggedIn && attempt == loginAttempt)
@@ -282,7 +285,8 @@ public partial class LoginManager : MonoBehaviour
         IsSigningUp = false;
         signUpLoading?.Dispose();
         signUpLoading = null;
-        if (success) DisplayCalibrationUI.Show(() => { if (this != null) OnSignUpSuccess?.Invoke(); }, required: true);
+        if (success && !showDisplayCalibrationOnEntry) OnSignUpSuccess?.Invoke();
+        else if (success) DisplayCalibrationUI.Show(() => { if (this != null) OnSignUpSuccess?.Invoke(); }, required: true);
         else OnSignUpFailed?.Invoke(message);
     }
 

@@ -46,6 +46,8 @@ public class PlayerAppearance : MonoBehaviour
     private Texture paletteEyeSource;
     private Color paletteEyeLastColor;
     private bool paletteEyeWasFourWhite;
+    private Texture paletteEyeShapeMask, paletteEyeFaceBase;
+    private Color paletteEyeFillColor;
 
     private void OnEnable()
     {
@@ -130,14 +132,23 @@ public class PlayerAppearance : MonoBehaviour
             missingEyeColorWarningShown = true;
             return;
         }
-        Texture eyeTexture = paletteColor.a > 0.5f
-            ? GetPaletteEyeTexture(preset.texture, paletteColor, table.IsFourWhite(color)) : preset.texture;
         IEnumerable<ColorTarget> targets = eyeColorTargets != null && eyeColorTargets.Length > 0
             ? eyeColorTargets : DetectColorTargets(detectedEyeColorTargets,
-                (renderer, material) => renderer.name == "Body" && material.name == "body" &&
+                (renderer, material) => renderer.name == "Body" && (material.name == "body" || material.name == "Rurune_face") &&
                     material.HasProperty("_Color2nd") && material.HasProperty("_UseMain2ndTex") &&
                     material.GetFloat("_UseMain2ndTex") > 0.5f && material.HasProperty("_Main2ndTex") &&
                     material.GetTexture("_Main2ndTex") != null, "_Color2nd");
+        bool palette = paletteColor.a > 0.5f;
+        bool fourWhite = table.IsFourWhite(color);
+        Texture eyeTexture = preset.texture;
+        if (palette || fourWhite)
+        {
+            // Four-white eyes draw only the pupil, so fill the face base's painted iris under it.
+            Texture faceBase = fourWhite ? FindEyeFaceBase(targets) : null;
+            Texture shapeMask = fourWhite && table.TryGetPaletteShape(false, out var shape) ? shape.texture : null;
+            eyeTexture = GetPaletteEyeTexture(preset.texture, palette ? paletteColor : new Color(1, 1, 1, 0),
+                fourWhite, shapeMask, faceBase, table.FourWhiteFillColor);
+        }
         if (hairColorBlock == null) hairColorBlock = new MaterialPropertyBlock();
         CombatPresentation presentation = GetComponent<CombatPresentation>();
         bool applied = false;
@@ -166,8 +177,24 @@ public class PlayerAppearance : MonoBehaviour
         missingEyeColorWarningShown = !applied;
     }
 
-    private Texture GetPaletteEyeTexture(Texture source, Color tint, bool fourWhite)
+    private static Texture FindEyeFaceBase(IEnumerable<ColorTarget> targets)
     {
+        foreach (ColorTarget target in targets)
+        {
+            if (target == null || target.renderer == null) continue;
+            Material[] materials = target.renderer.sharedMaterials;
+            int index = target.materialIndex;
+            if (index < 0 || index >= materials.Length || materials[index] == null) continue;
+            if (materials[index].HasProperty("_MainTex")) return materials[index].GetTexture("_MainTex");
+        }
+        return null;
+    }
+
+    private Texture GetPaletteEyeTexture(Texture source, Color tint, bool fourWhite,
+        Texture shapeMask, Texture faceBase, Color fillColor)
+    {
+        bool fill = fourWhite && shapeMask != null && faceBase != null;
+        if (fourWhite && tint.a <= 0.5f && !fill) return source; // Nothing to tint or fill.
         if (paletteEyeMaterial == null)
         {
             var shader = Resources.Load<Shader>("EyePaletteTint");
@@ -179,14 +206,21 @@ public class PlayerAppearance : MonoBehaviour
             paletteEyeTexture = new RenderTexture(512, 512, 0, RenderTextureFormat.ARGB32)
             { name = "Eye palette (cached)", hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp };
         if (created) paletteEyeTexture.Create();
-        if (created || paletteEyeSource != source || paletteEyeLastColor != tint || paletteEyeWasFourWhite != fourWhite)
+        if (!fill) { shapeMask = null; faceBase = null; }
+        if (created || paletteEyeSource != source || paletteEyeLastColor != tint || paletteEyeWasFourWhite != fourWhite ||
+            paletteEyeShapeMask != shapeMask || paletteEyeFaceBase != faceBase || (fill && paletteEyeFillColor != fillColor))
         {
             paletteEyeMaterial.SetColor("_PaletteColor", tint);
             paletteEyeMaterial.SetFloat("_PupilOnly", fourWhite ? 1 : 0);
+            paletteEyeMaterial.SetFloat("_FillWhite", fill ? 1 : 0);
+            paletteEyeMaterial.SetTexture("_ShapeMask", shapeMask);
+            paletteEyeMaterial.SetTexture("_FaceBase", faceBase);
+            paletteEyeMaterial.SetColor("_FillColor", fillColor);
             var previous = RenderTexture.active;
             try { Graphics.Blit(source, paletteEyeTexture, paletteEyeMaterial); }
             finally { RenderTexture.active = previous; }
             paletteEyeSource = source; paletteEyeLastColor = tint; paletteEyeWasFourWhite = fourWhite;
+            paletteEyeShapeMask = shapeMask; paletteEyeFaceBase = faceBase; paletteEyeFillColor = fillColor;
         }
         return paletteEyeTexture;
     }

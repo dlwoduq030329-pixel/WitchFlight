@@ -20,6 +20,9 @@ public sealed class EyeTexturePresetTable : ScriptableObject
     [Header("Palette eye shapes (indices in Presets)")]
     [SerializeField] private int fourWhitePresetIndex = 2;
     [SerializeField] private int sparklingPresetIndex = 0;
+    [Tooltip("사백안은 동공만 그려져 있어 얼굴 기본 텍스처에 그려진 홍채가 비칩니다. 그 홍채 영역을 이 색으로 덮습니다.")]
+    [SerializeField] private Color fourWhiteFillColor = Color.white;
+    public Color FourWhiteFillColor => fourWhiteFillColor;
     public bool TryGetPaletteShape(bool fourWhite, out Preset preset)
         => TryGetPreset(fourWhite ? fourWhitePresetIndex : sparklingPresetIndex, out preset);
     public bool IsFourWhite(Color key)
