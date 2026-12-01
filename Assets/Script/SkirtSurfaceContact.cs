@@ -13,42 +13,62 @@ public sealed class SkirtSurfaceContact : MonoBehaviour
     private sealed class Panel { public Transform[] bones; public float weight; }
     private Panel[] panels;
     private Transform[][] chains;
+    private Dictionary<Transform, Vector3> restOffsets;
     private Transform[] affected;
     private Quaternion[] uncorrected;
     private bool applied;
-    [SerializeField, Range(0f, 90f)] private float maximumLift = 78.7f;
+    // 탑승 마운트(BroomMountRig)로 앉으면 앞판을 크게 들어 올려 뒤집혀 보였다. 10마디 물리 + 허벅지 충돌로 대신한다.
+    [SerializeField, Range(0f, 90f)] private float maximumLift = 0f;
     [SerializeField, Range(0f, 1f)] private float hemDrape = 1f;
-    [Header("치마 관통 보정 (모든 치마 판)")]
-    [Tooltip("앉은 자세가 아니어도 앞·옆·뒤 모든 치마 판의 뼈 사이 구간을 허벅지/빗자루/지팡이 충돌체 밖으로 돌려 냅니다.")]
-    [SerializeField] private bool contactAllPanels = true;
-    [Tooltip("보정을 시작할 뼈 구간 번호입니다. 0 = 허리 바로 아래부터, 숫자가 클수록 밑단 쪽만 보정합니다.")]
-    [SerializeField, Range(0, 4)] private int firstContactSegment = 1;
-    [Tooltip("한 프레임에 뼈 하나를 돌릴 수 있는 최대 각도(도)입니다. 너무 크면 치마가 튈 수 있습니다.")]
-    [SerializeField, Range(1f, 45f)] private float maxContactTurn = 20f;
-    [Tooltip("구간 보정 반복 횟수입니다. 늘리면 더 정확하지만 비용이 늘어납니다.")]
-    [SerializeField, Range(1, 4)] private int contactPasses = 2;
+
+    // SkirtBoneSubdivider가 마디 사이에 넣는 중간 본의 이름 접미사.
+    public const string MidBoneSuffix = "_mid";
+    // 치마 체인의 다음 본. 리본 가지(Ribbon_*)보다 Skirt_* 자식을 우선한다.
+    public static Transform NextChainBone(Transform bone)
+    {
+        if (bone == null || bone.childCount == 0) return null;
+        for (int i = 0; i < bone.childCount; i++)
+            if (bone.GetChild(i).name.StartsWith("Skirt_")) return bone.GetChild(i);
+        return bone.GetChild(0);
+    }
+    // 중간 본이 들어간 체인이면 2, 아니면 1.
+    public static int ChainSubdivision(Transform root)
+    {
+        var next = NextChainBone(root);
+        return next != null && next.name.EndsWith(MidBoneSuffix) ? 2 : 1;
+    }
 
     public void Initialize(LobbySkirtSoftBone owner, EZSoftBone cloth, Transform character)
     {
         contact = owner; solver = cloth; model = character;
         animator = character.GetComponentInChildren<Animator>();
-        var list = new List<Panel>(); var all = new List<Transform>(); var allChains = new List<Transform[]>();
+        var list = new List<Panel>(); var all = new List<Transform>();
+        var allChains = new List<Transform[]>();
+        restOffsets = new Dictionary<Transform, Vector3>();
         foreach (var root in cloth.rootBones)
         {
             if (root == null) continue;
+            var full = new List<Transform>();
+            for (var c = root; c != null; c = NextChainBone(c))
+            {
+                full.Add(c);
+                if (c != root) restOffsets[c] = c.localPosition;
+            }
+            allChains.Add(full.ToArray());
+            float weight = root.name == "Skirt_F_001" ? 1f : root.name.StartsWith("Skirt_01_001_") ? .85f : 0f;
+            if (weight == 0f) continue;
             var chain = new List<Transform>();
             var current = root;
-            for (int depth = 0; current != null && depth < 7; depth++)
+            int maxDepth = 7 * ChainSubdivision(root);
+            for (int depth = 0; current != null && depth < maxDepth; depth++)
             {
                 chain.Add(current); all.Add(current);
-                current = current.childCount > 0 ? current.GetChild(0) : null;
+                current = NextChainBone(current);
             }
-            allChains.Add(chain.ToArray());
-            float weight = root.name == "Skirt_F_001" ? 1f : root.name.StartsWith("Skirt_01_001_") ? .85f : 0f;
-            if (weight > 0f) list.Add(new Panel { bones = allChains[allChains.Count - 1], weight = weight });
+            list.Add(new Panel { bones = chain.ToArray(), weight = weight });
         }
-        panels = list.ToArray(); chains = allChains.ToArray();
-        affected = all.ToArray(); uncorrected = new Quaternion[affected.Length];
+        panels = list.ToArray(); affected = all.ToArray(); uncorrected = new Quaternion[affected.Length];
+        chains = allChains.ToArray();
     }
     private void Update() { Restore(); }
     private void OnDisable() { Restore(); }
@@ -62,25 +82,56 @@ public sealed class SkirtSurfaceContact : MonoBehaviour
     {
         if (contact == null || !contact.isActiveAndEnabled || solver == null || !solver.enabled || animator == null || !animator.isHuman || panels == null) return;
         bool seated = contact.UseSeatedSurfaceCorrection;
-        if (!seated && !contactAllPanels) return;
+        float hemLift = contact.FrontHemLift;
+        float tuck = contact.FrontCrotchTuck;
+        float maxStretch = contact.MaxSegmentStretch;
+        bool clamp = maxStretch > 1f;
+        if (!seated && hemLift <= 0f && tuck <= 0f && !clamp) return;
         for (int i = 0; i < affected.Length; i++) uncorrected[i] = affected[i].localRotation;
-        float spacing = .012f * Mathf.Abs(model.lossyScale.y);
-        if (seated) LiftFrontPanels(spacing);
-        if (contactAllPanels) ResolvePanelSegments(spacing);
+        if (clamp) ClampSegmentLengths(maxStretch);
+        if (seated) LiftSeatedPanels();
+        if (hemLift > 0f) LiftFrontHems(hemLift);
+        if (tuck > 0f) TuckCenterFront(tuck);
         applied = true;
     }
-    // EZSoftBone only collides joints; a thigh or broom shaft can pass between two joints.
-    // Rotate (never translate/stretch) each segment out of the contact capsules, top-down.
-    private void ResolvePanelSegments(float spacing)
+    // EZSoftBone은 길이 제약 뒤에 충돌을 풀기 때문에, 충돌체에 끼인 노드가 마디를 크게 늘릴 수 있다.
+    // 위쪽 마디부터 자식 본을 원래 길이 × maxStretch 안으로 당긴다(방향 유지, 아래 체인은 함께 이동).
+    // 시뮬레이션되는 본(startDepth보다 깊은 본)만 옮긴다. EZSoftBone이 다음 프레임 Update에서 위치를 되돌린다.
+    private void ClampSegmentLengths(float maxStretch)
     {
-        foreach (var bones in chains)
-            for (int i = firstContactSegment; i < bones.Length - 1; i++)
-                for (int pass = 0; pass < contactPasses; pass++)
-                    if (!TurnSegmentOutOfContact(bones[i], bones[i + 1], spacing, maxContactTurn)) break;
+        if (chains == null) return;
+        int fixedDepth = solver.startDepth;
+        foreach (var chain in chains)
+            for (int i = 0; i < chain.Length - 1; i++)
+            {
+                if (i + 1 <= fixedDepth) continue;
+                Transform bone = chain[i], child = chain[i + 1];
+                Vector3 offset = child.position - bone.position;
+                float rest = bone.TransformVector(restOffsets[child]).magnitude * maxStretch;
+                float length = offset.magnitude;
+                if (length > rest && length > 1e-6f) child.position = bone.position + offset * (rest / length);
+            }
+    }
+    // 가운데 앞판만 아래·뒤로 접어 두 허벅지 사이(가랑이)로 넣는다. 양옆 판은 각 허벅지 위에 남는다.
+    // 접은 뒤 위쪽 마디부터 빗자루·허벅지 밖으로 회전시켜, 빗자루 위에 얹힌 모양에서 멈추게 한다.
+    private void TuckCenterFront(float tuck)
+    {
+        Transform[] bones = null;
+        foreach (var panel in panels) if (panel.bones[0].name == "Skirt_F_001") bones = panel.bones;
+        if (bones == null || bones.Length < 3) return;
+        int last = bones.Length - 2;
+        int start = Mathf.Clamp(Mathf.RoundToInt(contact.FrontCrotchTuckStart * last), 0, last);
+        float step = tuck / (last - start + 1);
+        for (int i = start; i <= last; i++)
+            bones[i].rotation = Quaternion.AngleAxis(step, model.right) * bones[i].rotation;
+        float spacing = .012f * Mathf.Abs(model.lossyScale.y);
+        float maxTurn = contact.FrontCrotchContactTurn;
+        for (int i = start; i <= last; i++)
+            for (int pass = 0; pass < 2; pass++)
+                if (!TurnSegmentOutOfContact(bones[i], bones[i + 1], spacing, maxTurn)) break;
     }
     private bool TurnSegmentOutOfContact(Transform bone, Transform child, float spacing, float maxTurn)
     {
-        if (bone == null || child == null) return false;
         Vector3 direction = child.position - bone.position;
         if (direction.sqrMagnitude < 1e-10f) return false;
         Vector3 correction = Vector3.zero;
@@ -97,10 +148,27 @@ public sealed class SkirtSurfaceContact : MonoBehaviour
         bone.rotation = Quaternion.RotateTowards(Quaternion.identity, turn, maxTurn) * bone.rotation;
         return true;
     }
-    private void LiftFrontPanels(float spacing)
+    // 앞판 줄기별 처짐 보정: 체인 아래쪽 마디들을 앞·위로 고르게 휘어 밑단이 덜 내려가게 한다.
+    // 길이는 그대로 두고 회전만 한다. 매 프레임 Update에서 원래 회전으로 되돌리므로 누적되지 않는다.
+    private void LiftFrontHems(float hemLift)
+    {
+        foreach (var panel in panels)
+        {
+            var bones = panel.bones;
+            float weight = bones[0].name == "Skirt_F_001" ? 1f : contact.FrontSideHemLiftWeight;
+            if (weight <= 0f || bones.Length < 3) continue;
+            int last = bones.Length - 2;
+            int start = Mathf.Clamp(Mathf.RoundToInt(contact.FrontHemLiftStart * last), 0, last);
+            float step = -hemLift * weight / (last - start + 1);
+            for (int i = start; i <= last; i++)
+                bones[i].rotation = Quaternion.AngleAxis(step, model.right) * bones[i].rotation;
+        }
+    }
+    private void LiftSeatedPanels()
     {
         float bend = Mathf.Max(Bend(HumanBodyBones.LeftUpperLeg, HumanBodyBones.LeftLowerLeg), Bend(HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg));
         float lift = Mathf.SmoothStep(0f, maximumLift, Mathf.InverseLerp(10f, 50f, bend));
+        float spacing = .012f * Mathf.Abs(model.lossyScale.y);
         foreach (var panel in panels)
         {
             var bones = panel.bones;
@@ -119,10 +187,27 @@ public sealed class SkirtSurfaceContact : MonoBehaviour
             }
             // Sample between joints too: a shaft can cross a segment while both ends are outside.
             // Rotate rather than translate joints, so ruffles cannot bunch through shortened bones.
-            // (When the all-panel pass is on, it covers these segments with a larger turn budget.)
-            if (!contactAllPanels)
-                for (int i = 3; i < bones.Length - 1; i++)
-                    TurnSegmentOutOfContact(bones[i], bones[i + 1], spacing, 5f);
+            // 원래 5마디 기준 004부터. 10마디 체인에서도 같은 높이(체인의 절반)부터 시작한다.
+            for (int i = bones.Length / 2; i < bones.Length - 1; i++)
+            {
+                var bone = bones[i]; var child = bones[i + 1];
+                for (int pass = 0; pass < 1; pass++)
+                {
+                    Vector3 direction = child.position - bone.position;
+                    Vector3 correction = Vector3.zero;
+                    for (int sample = 1; sample <= 4; sample++)
+                    {
+                        float t = sample * .25f;
+                        Vector3 point = bone.position + direction * t, resolved = point;
+                        contact.ResolveFinalContact(ref resolved, spacing);
+                        correction += (resolved - point) / t;
+                    }
+                    correction *= .25f;
+                    if (correction.sqrMagnitude < 1e-10f) break;
+                    Quaternion turn = Quaternion.FromToRotation(direction, direction + correction);
+                    bone.rotation = Quaternion.RotateTowards(Quaternion.identity, turn, 5f) * bone.rotation;
+                }
+            }
         }
     }
     private float Bend(HumanBodyBones upper, HumanBodyBones lower)

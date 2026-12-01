@@ -32,8 +32,38 @@ public sealed class LobbySkirtSoftBone : EZSoftBoneColliderBase
     [SerializeField] private bool broomContact = true;
     [SerializeField, Min(0f)] private float broomRadius = .045f;
     [SerializeField] private Vector3 broomContactOffset;
-    [Tooltip("로비 미리보기에서도 빗자루에 앉은 자세면 앞치마를 허벅지 위로 들어 올립니다. 끄면 이전처럼 전투에서만 들어 올립니다.")]
-    [SerializeField] private bool seatedCorrectionInLobby = true;
+    [Header("팔 충돌")]
+    [Tooltip("아래팔·손을 치마 충돌체로 씁니다. 팔 동작에 치마가 뒤집히는 일이 잦아 기본으로 끕니다.")]
+    [SerializeField] private bool armContact = false;
+    [Header("허벅지 충돌")]
+    [Tooltip("몸 앞쪽 치마 노드가 허벅지 아래로 밀려 끼이지 않도록, 허벅지 바깥·아래에 닿은 노드를 위쪽으로 밀어냅니다. 허벅지 안쪽에 닿은 노드는 가랑이 쪽으로 밀어냅니다. 끄면 가장 가까운 쪽으로 밀어냅니다(이전 동작).")]
+    [SerializeField] private bool thighContactOverTop = true;
+    [Tooltip("허벅지 축에서 이 비율(0 = 엉덩이, 1 = 무릎)까지만 위쪽으로 밀어냅니다. 무릎 끝에서 늘어진 밑단은 그대로 둡니다.")]
+    [SerializeField, Range(0f, 1f)] private float thighOverTopRange = .85f;
+    [Header("앞판 처짐 보정 (줄기별)")]
+    [Tooltip("물리 계산 뒤 앞판(Skirt_F) 밑단을 앞·위로 들어 올리는 총 각도(도)입니다. 0이면 끕니다. 로비·전투 모두 적용됩니다.")]
+    [SerializeField, Range(0f, 45f)] private float frontHemLift = 0f;
+    [Tooltip("앞판 양옆 줄기(Skirt_01_*)에 적용할 비율입니다. 0이면 가운데 앞판만 들어 올립니다.")]
+    [SerializeField, Range(0f, 1f)] private float frontSideHemLiftWeight = .5f;
+    [Tooltip("들어 올리기 시작할 위치(체인 길이 비율)입니다. 0 = 허리, 1 = 밑단. 클수록 밑단 쪽만 휩니다.")]
+    [SerializeField, Range(0f, .9f)] private float frontHemLiftStart = .4f;
+    [Header("마디 길이 제한")]
+    [Tooltip("물리 계산 뒤 치마 마디가 원래 길이의 몇 배까지 늘어날 수 있는지입니다. 충돌체에 끼인 노드 때문에 메쉬가 길게 늘어나는 것을 막습니다. 1 이하이면 끕니다.")]
+    [SerializeField, Range(1f, 2f)] private float maxSegmentStretch = 1.1f;
+    public float MaxSegmentStretch => maxSegmentStretch;
+    [Header("가운데 앞판 가랑이 접기")]
+    [Tooltip("가운데 앞판(Skirt_F)을 두 허벅지 사이로 아래·뒤로 접어 넣는 총 각도(도)입니다. 빗자루·허벅지에 닿으면 거기서 멈춥니다. 0이면 끕니다.")]
+    [SerializeField, Range(0f, 90f)] private float frontCrotchTuck = 0f;
+    [Tooltip("접기 시작할 위치(체인 길이 비율)입니다. 0 = 허리, 1 = 밑단.")]
+    [SerializeField, Range(0f, .9f)] private float frontCrotchTuckStart = .3f;
+    [Tooltip("접은 뒤 빗자루·허벅지 밖으로 되돌릴 때 마디 하나가 돌 수 있는 최대 각도(도)입니다.")]
+    [SerializeField, Range(1f, 45f)] private float frontCrotchContactTurn = 15f;
+    public float FrontCrotchTuck => frontCrotchTuck;
+    public float FrontCrotchTuckStart => frontCrotchTuckStart;
+    public float FrontCrotchContactTurn => frontCrotchContactTurn;
+    public float FrontHemLift => frontHemLift;
+    public float FrontSideHemLiftWeight => frontSideHemLiftWeight;
+    public float FrontHemLiftStart => frontHemLiftStart;
     private PlayerEquipment equipment;
     private GameObject currentBroom;
     private struct BroomShape { public Vector3 start, end; public bool valid; }
@@ -86,14 +116,13 @@ public sealed class LobbySkirtSoftBone : EZSoftBoneColliderBase
     {
         get
         {
+            // Keep the explicit photo test, but do not lift skirts in lobby previews.
             bool photoTest = motionRoot != null && motionRoot.GetComponent<BroomMountRig>() != null;
             bool battle = flightMode && flightPlayer != null && flightPlayer.Object != null &&
                 flightPlayer.Object.IsValid && flightPlayer.IsAlive && BattleManager.Instance != null;
-            bool lobby = seatedCorrectionInLobby && BattleManager.Instance == null;
-            if (!photoTest && !battle && !lobby) return false;
-            // Lift follows the thigh bend, so standing riders (robot/cleaner) get no lift.
+            if (!photoTest && !battle) return false;
             var broom = equipment != null ? equipment.VisibleBroomForCloth : null;
-            return broom != null;
+            return broom != null && equipment.SupportsIndependentBroomMount(broom);
         }
     }
 
@@ -152,6 +181,8 @@ public sealed class LobbySkirtSoftBone : EZSoftBoneColliderBase
             capsules[i].a = capsules[i].from.position;
             capsules[i].b = capsules[i].to.position;
             capsules[i].radius = (capsules[i].modelRadius + clearance) * scale;
+            // 4, 5: lower arms, 7, 8: hands.
+            if (!armContact && (i == 4 || i == 5 || i == 7 || i == 8)) capsules[i].radius = 0f;
         }
         if (hips != null)
         {
@@ -258,10 +289,21 @@ public sealed class LobbySkirtSoftBone : EZSoftBoneColliderBase
             if (c.radius <= 0f) continue;
             Vector3 axis = c.b - c.a;
             float length = axis.sqrMagnitude;
-            Vector3 closest = c.a + axis * (length > .000001f ? Mathf.Clamp01(Vector3.Dot(position - c.a, axis) / length) : 0f);
+            float t = length > .000001f ? Mathf.Clamp01(Vector3.Dot(position - c.a, axis) / length) : 0f;
+            Vector3 closest = c.a + axis * t;
             Vector3 away = position - closest;
             float r = c.radius + spacing;
             if (away.sqrMagnitude >= r * r) continue;
+            // Thighs (0, 1): a front node that sank under the thigh would be pushed further down and
+            // stay trapped there, stretching its segment. Reflect the push to the top side instead.
+            // Inner-thigh contacts keep the nearest (toward the crotch) push so the center panel can tuck between the legs.
+            if (thighContactOverTop && i <= 1 && hips != null && t < thighOverTopRange)
+            {
+                Vector3 up = motionRoot.up;
+                float down = Vector3.Dot(away, up);
+                bool inboard = Vector3.Dot(away, motionRoot.right) * Vector3.Dot(closest - hips.position, motionRoot.right) < 0f;
+                if (down < 0f && !inboard && Vector3.Dot(position - hips.position, motionRoot.forward) > 0f) away -= 2f * down * up;
+            }
             position = closest + (away.sqrMagnitude > .000001f ? away.normalized : motionRoot.forward) * r;
         }
         ResolveBroomContact(ref position, spacing);

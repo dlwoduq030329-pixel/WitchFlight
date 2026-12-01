@@ -66,22 +66,40 @@ public class PlayerEquipment : MonoBehaviour
     public int BroomPoseIndex(GameObject item) => broomPrefabs == null ? -1 : System.Array.IndexOf(broomPrefabs, item);
     private BroomMountRig battleMount;
     private Player mountPlayer;
+    [Tooltip("커스터마이징 미리보기에서 이 애니메이터 상태(0번 레이어)가 재생 중일 때만 빗자루를 탑승 마운트로 붙입니다. 그 외에는 원래대로 손에 듭니다.")]
+    [SerializeField] private string previewRidingState = "AS_Broom_SitFly_Arm_Idle";
+    private Animator previewAnimator;
     private void LateUpdate()
     {
         if (mountPlayer == null) mountPlayer = GetComponentInParent<Player>();
-        bool riding = mountPlayer != null && mountPlayer.Object != null && mountPlayer.Object.IsValid &&
+        bool battleRiding = mountPlayer != null && mountPlayer.Object != null && mountPlayer.Object.IsValid &&
             mountPlayer.IsAlive && BattleManager.Instance != null && flightEquipmentVisible && !broomPreviewHidden;
+        // Customization preview: mount only while the riding animation itself is playing.
+        bool previewRiding = followsDataConfig && BattleManager.Instance == null && flightEquipmentVisible && !broomPreviewHidden &&
+            IsPreviewRidingAnimation();
+        bool riding = battleRiding || previewRiding;
         if (riding && battleMount == null)
         {
-            // No saved pose means no battle override. Lobby previews never enter this branch.
+            // No saved pose means no mount override; the broom stays in the hand.
             var library = Resources.Load<BroomRidePoseLibrary>("BroomRidePoses");
             if (library == null || library.Find(currentBroomIndex) == null) return;
-            battleMount = mountPlayer.GetComponent<BroomMountRig>();
-            if (battleMount == null) battleMount = mountPlayer.gameObject.AddComponent<BroomMountRig>();
+            Animator body = battleRiding ? mountPlayer.GetComponent<Animator>() : GetComponentInParent<Animator>();
+            if (body == null) return;
+            battleMount = body.GetComponent<BroomMountRig>();
+            if (battleMount == null) battleMount = body.gameObject.AddComponent<BroomMountRig>();
             battleMount.requireSavedPose = true;
-            battleMount.Initialize(mountPlayer.GetComponent<Animator>(), this);
+            battleMount.Initialize(body, this);
         }
         if (battleMount != null) battleMount.enabled = riding;
+    }
+
+    private bool IsPreviewRidingAnimation()
+    {
+        if (string.IsNullOrEmpty(previewRidingState)) return false;
+        if (previewAnimator == null) previewAnimator = GetComponentInParent<Animator>();
+        if (previewAnimator == null || !previewAnimator.isActiveAndEnabled || previewAnimator.runtimeAnimatorController == null) return false;
+        return previewAnimator.GetCurrentAnimatorStateInfo(0).IsName(previewRidingState) ||
+            (previewAnimator.IsInTransition(0) && previewAnimator.GetNextAnimatorStateInfo(0).IsName(previewRidingState));
     }
 
     private void OnEnable()
