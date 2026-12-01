@@ -21,6 +21,8 @@ public sealed class FlightSkirtShapeLimit : MonoBehaviour
         public Quaternion rotation;
         public Vector3 flutterAxis;
         public float phase;
+        // 관절 수가 늘어도 전체 펄럭임 각도가 같도록 관절당 각도를 나눈다.
+        public float flutterScale;
     }
     private Joint[] joints;
     private void Awake()
@@ -32,15 +34,17 @@ public sealed class FlightSkirtShapeLimit : MonoBehaviour
             {
                 if (root == null) continue;
                 // Only the configured 001..004 chain, never ribbon branches.
+                // 10마디(중간 본) 체인이면 같은 높이 구간(003..004_mid)을 쓴다.
+                int subdivision = SkirtSurfaceContact.ChainSubdivision(root);
                 Transform current = root;
-                for (int depth = 0; depth < 4 && current != null; depth++)
+                for (int depth = 0; depth < 4 * subdivision && current != null; depth++)
                 {
-                    if (depth >= 2) list.Add(new Joint { bone = current, anchor = root,
+                    if (depth >= 2 * subdivision) list.Add(new Joint { bone = current, anchor = root,
                         position = current.localPosition, rotation = current.localRotation,
                         anchorPosition = root.InverseTransformPoint(current.position),
                         flutterAxis = current.parent.InverseTransformDirection(root.right).normalized,
-                        phase = list.Count * .7f });
-                    current = current.childCount > 0 ? current.GetChild(0) : null;
+                        phase = list.Count * .7f, flutterScale = 1f / subdivision });
+                    current = SkirtSurfaceContact.NextChainBone(current);
                 }
             }
         joints = list.ToArray();
@@ -57,7 +61,7 @@ public sealed class FlightSkirtShapeLimit : MonoBehaviour
             float wave = Mathf.Sin(Time.time * 11f + j.phase) * .7f + Mathf.Sin(Time.time * 17f + j.phase) * .3f;
             float speed = wind != null ? wind.FlightFlutterAmount : 0f;
             float movingFlutter = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(speed / .15f)) * Mathf.Lerp(cruiseFlutterFloor, 1f, speed);
-            float angle = wave * (baseFlutterDegrees + flutterDegrees * movingFlutter) * amplitude;
+            float angle = wave * (baseFlutterDegrees + flutterDegrees * movingFlutter) * amplitude * j.flutterScale;
             Quaternion pose = Quaternion.AngleAxis(angle, j.flutterAxis) * j.bone.localRotation;
             j.bone.localRotation = Quaternion.RotateTowards(j.rotation, pose, bendLimit);
             j.bone.localPosition = j.position;
