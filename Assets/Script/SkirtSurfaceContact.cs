@@ -14,6 +14,10 @@ public sealed class SkirtSurfaceContact : MonoBehaviour
     private Panel[] panels;
     private Transform[][] chains;
     private Dictionary<Transform, Vector3> restOffsets;
+    // Per-frame lookups cached at Initialize: rest offset of chain[j] (index j, j>=1) and the front/side role of each chain.
+    private Vector3[][] chainRestOffsets;
+    private int[] chainTuckRole; // 0 none, 1 front centre, 2 side left, 3 side right
+    private BroomMountRig mountRig;
     private Transform[] affected;
     private Quaternion[] uncorrected;
     private bool applied;
@@ -69,6 +73,18 @@ public sealed class SkirtSurfaceContact : MonoBehaviour
         }
         panels = list.ToArray(); affected = all.ToArray(); uncorrected = new Quaternion[affected.Length];
         chains = allChains.ToArray();
+        chainRestOffsets = new Vector3[chains.Length][];
+        chainTuckRole = new int[chains.Length];
+        for (int c = 0; c < chains.Length; c++)
+        {
+            var chain = chains[c];
+            var offsets = new Vector3[chain.Length];
+            for (int j = 1; j < chain.Length; j++) offsets[j] = restOffsets[chain[j]];
+            chainRestOffsets[c] = offsets;
+            string name = chain[0].name;
+            chainTuckRole[c] = name == "Skirt_F_001" ? 1 : name.StartsWith("Skirt_01_001_") ? (name.EndsWith("_L") ? 2 : 3) : 0;
+        }
+        mountRig = animator != null ? animator.GetComponent<BroomMountRig>() : null;
     }
     private void Update() { Restore(); }
     private void OnDisable() { Restore(); }
@@ -91,7 +107,7 @@ public sealed class SkirtSurfaceContact : MonoBehaviour
         if (clamp) ClampSegmentLengths(maxStretch);
         if (seated) LiftSeatedPanels();
         if (hemLift > 0f) LiftFrontHems(hemLift);
-        if (tuck > 0f) TuckCenterFront(tuck);
+        if (tuck > 0f && Mounted()) TuckCenterFront(tuck);
         applied = true;
     }
     // EZSoftBone은 길이 제약 뒤에 충돌을 풀기 때문에, 충돌체에 끼인 노드가 마디를 크게 늘릴 수 있다.
@@ -101,52 +117,100 @@ public sealed class SkirtSurfaceContact : MonoBehaviour
     {
         if (chains == null) return;
         int fixedDepth = solver.startDepth;
-        foreach (var chain in chains)
+        for (int c = 0; c < chains.Length; c++)
+        {
+            var chain = chains[c]; var rests = chainRestOffsets[c];
             for (int i = 0; i < chain.Length - 1; i++)
             {
                 if (i + 1 <= fixedDepth) continue;
                 Transform bone = chain[i], child = chain[i + 1];
                 Vector3 offset = child.position - bone.position;
-                float rest = bone.TransformVector(restOffsets[child]).magnitude * maxStretch;
+                float rest = bone.TransformVector(rests[i + 1]).magnitude * maxStretch;
                 float length = offset.magnitude;
                 if (length > rest && length > 1e-6f) child.position = bone.position + offset * (rest / length);
             }
-    }
-    // 가운데 앞판만 아래·뒤로 접어 두 허벅지 사이(가랑이)로 넣는다. 양옆 판은 각 허벅지 위에 남는다.
-    // 접은 뒤 위쪽 마디부터 빗자루·허벅지 밖으로 회전시켜, 빗자루 위에 얹힌 모양에서 멈추게 한다.
-    private void TuckCenterFront(float tuck)
-    {
-        Transform[] bones = null;
-        foreach (var panel in panels) if (panel.bones[0].name == "Skirt_F_001") bones = panel.bones;
-        if (bones == null || bones.Length < 3) return;
-        int last = bones.Length - 2;
-        int start = Mathf.Clamp(Mathf.RoundToInt(contact.FrontCrotchTuckStart * last), 0, last);
-        float step = tuck / (last - start + 1);
-        for (int i = start; i <= last; i++)
-            bones[i].rotation = Quaternion.AngleAxis(step, model.right) * bones[i].rotation;
-        float spacing = .012f * Mathf.Abs(model.lossyScale.y);
-        float maxTurn = contact.FrontCrotchContactTurn;
-        for (int i = start; i <= last; i++)
-            for (int pass = 0; pass < 2; pass++)
-                if (!TurnSegmentOutOfContact(bones[i], bones[i + 1], spacing, maxTurn)) break;
-    }
-    private bool TurnSegmentOutOfContact(Transform bone, Transform child, float spacing, float maxTurn)
-    {
-        Vector3 direction = child.position - bone.position;
-        if (direction.sqrMagnitude < 1e-10f) return false;
-        Vector3 correction = Vector3.zero;
-        for (int sample = 1; sample <= 4; sample++)
-        {
-            float t = sample * .25f;
-            Vector3 point = bone.position + direction * t, resolved = point;
-            contact.ResolveFinalContact(ref resolved, spacing);
-            correction += (resolved - point) / t;
         }
-        correction *= .25f;
-        if (correction.sqrMagnitude < 1e-10f) return false;
-        Quaternion turn = Quaternion.FromToRotation(direction, direction + correction);
-        bone.rotation = Quaternion.RotateTowards(Quaternion.identity, turn, maxTurn) * bone.rotation;
+    }
+    // 빗자루 탑승 중에만: 가운데 앞판을 가랑이 지점으로 당겨 두 허벅지 사이에 끼우고, 그 아래는 다리 사이로 늘어뜨린다.
+    // 양옆 판(Skirt_01_*)은 일부만 따라와 정면에서 V자로 모인다. 회전만 하므로 마디 길이는 그대로다.
+    private void TuckCenterFront(float weight)
+    {
+        var lu = animator.GetBoneTransform(HumanBodyBones.LeftUpperLeg);
+        var ru = animator.GetBoneTransform(HumanBodyBones.RightUpperLeg);
+        if (lu == null || ru == null || chains == null) return;
+        Vector3 up = model.up;
+        Vector3 right = Vector3.ProjectOnPlane(ru.position - lu.position, up);
+        if (right.sqrMagnitude < 1e-8f) return;
+        right.Normalize();
+        // Body frame from the hips, so the lobby yaw (which turns the body, not the root) is respected.
+        Vector3 forward = Vector3.Cross(right, up);
+        float scale = Mathf.Abs(model.lossyScale.y);
+        Vector3 crotch = (lu.position + ru.position) * .5f;
+        Vector3 target = crotch + forward * (contact.FrontCrotchTuckForward * scale) - up * (contact.FrontCrotchTuckDown * scale);
+        Vector3 hang = (-up + forward * contact.FrontCrotchHangForward).normalized;
+        float side = weight * contact.FrontCrotchSideWeight;
+        float spread = contact.FrontCrotchSideSpread * scale;
+        for (int c = 0; c < chains.Length; c++)
+        {
+            int role = chainTuckRole[c];
+            if (role == 1) TuckChain(chains[c], target, hang, weight);
+            else if (role >= 2 && side > 0f)
+                TuckChain(chains[c], target + right * (role == 2 ? -spread : spread), hang, side);
+        }
+    }
+    // 위쪽 마디부터 하나씩 가랑이 지점 쪽으로 돌린다. 다만 마디가 허벅지·골반·빗자루 충돌체에 닿기 직전 각도에서 멈춘다.
+    // 그래서 천이 허벅지를 뚫지 않고 표면을 따라 미끄러져 두 허벅지 사이 홈으로 들어간다.
+    // 가랑이 지점에 닿은 뒤의 마디는 같은 방식으로 아래(다리 사이)로 늘어진다.
+    private void TuckChain(Transform[] chain, Vector3 target, Vector3 hang, float weight)
+    {
+        int first = Mathf.Clamp(solver.startDepth, 0, chain.Length - 2);
+        float spacing = .012f * Mathf.Abs(model.lossyScale.y);
+        bool reached = false;
+        for (int j = first; j < chain.Length - 1; j++)
+        {
+            Transform bone = chain[j], child = chain[j + 1];
+            Vector3 segment = child.position - bone.position;
+            float length = segment.magnitude;
+            if (length < 1e-5f) continue;
+            Vector3 toTarget = target - bone.position;
+            if (!reached && toTarget.magnitude <= length * 1.2f) reached = true;
+            Vector3 want = reached || toTarget.sqrMagnitude < 1e-10f ? hang : toTarget.normalized;
+            float full = Vector3.Angle(segment, want) * weight;
+            if (full < .1f) continue;
+            Vector3 axis = Vector3.Cross(segment, want);
+            if (axis.sqrMagnitude < 1e-10f) continue;
+            axis.Normalize();
+            // Largest turn toward 'want' that keeps the segment outside every collider.
+            float turn = full;
+            if (!SegmentFree(bone.position, Quaternion.AngleAxis(full, axis) * segment, spacing))
+            {
+                float free = 0f, blocked = full;
+                for (int step = 0; step < 8; step++)
+                {
+                    float middle = (free + blocked) * .5f;
+                    if (SegmentFree(bone.position, Quaternion.AngleAxis(middle, axis) * segment, spacing)) free = middle;
+                    else blocked = middle;
+                }
+                turn = free;
+            }
+            if (turn > .01f) bone.rotation = Quaternion.AngleAxis(turn, axis) * bone.rotation;
+        }
+    }
+    private bool SegmentFree(Vector3 origin, Vector3 segment, float spacing)
+    {
+        for (int sample = 1; sample <= 3; sample++)
+        {
+            Vector3 point = origin + segment * (sample / 3f), resolved = point;
+            contact.ResolveFinalContact(ref resolved, spacing);
+            if ((resolved - point).sqrMagnitude > 1e-8f) return false;
+        }
         return true;
+    }
+    private bool Mounted()
+    {
+        // The rig is added at runtime when the rider first mounts, so look it up until it exists.
+        if (mountRig == null && animator != null) mountRig = animator.GetComponent<BroomMountRig>();
+        return mountRig != null && mountRig.isActiveAndEnabled && mountRig.Mount != null;
     }
     // 앞판 줄기별 처짐 보정: 체인 아래쪽 마디들을 앞·위로 고르게 휘어 밑단이 덜 내려가게 한다.
     // 길이는 그대로 두고 회전만 한다. 매 프레임 Update에서 원래 회전으로 되돌리므로 누적되지 않는다.

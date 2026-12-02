@@ -14,6 +14,13 @@ public sealed class TFFFlightWind : MonoBehaviour
     [Min(.01f)] public float fallTime = .8f;
     private static readonly int Offset = Shader.PropertyToID("_FlightWindOffset");
     private static readonly int Strength = Shader.PropertyToID("_FlightWindStrength");
+    private static readonly int TreeRoot = Shader.PropertyToID("_TreeRoot");
+    private static readonly int TreeUpHeight = Shader.PropertyToID("_TreeUpHeight");
+    private static readonly int TreeBendSettings = Shader.PropertyToID("_TreeBendSettings");
+    private static readonly int TreeWind = Shader.PropertyToID("_TreeWind");
+    // Eligible players are gathered once per sample instead of once per renderer.
+    private struct Sampler { public Vector3 position; public float speed; }
+    private readonly List<Sampler> samplers = new();
     private sealed class Target
     {
         public Renderer renderer;
@@ -104,48 +111,95 @@ public sealed class TFFFlightWind : MonoBehaviour
     private void LateUpdate()
     {
         EnsurePropertyBlock();
-        bool sample = Time.unscaledTime >= nextSample;
-        if (sample) nextSample = Time.unscaledTime + .1f;
+        float now = Time.unscaledTime;
+        bool sample = now >= nextSample;
+        if (sample)
+        {
+            nextSample = now + .1f;
+            CollectSamplers();
+        }
+        float deltaTime = Time.deltaTime;
+        float nearRadius = Mathf.Max(1, radius);
+        float rise = Mathf.Max(.01f, riseTime), fall = Mathf.Max(.01f, fallTime);
+        float extraFrequency = Mathf.Max(1, frequencyMultiplier) - 1;
         foreach (var item in targets)
         {
             if (item.renderer == null) continue;
             if (sample)
             {
                 item.target = 0;
-                foreach (var player in Player.ActiveCombatants)
+                if (samplers.Count > 0)
                 {
-                    if (player == null || !player.isActiveAndEnabled || !player.IsAlive || player.gameObject.scene != gameObject.scene) continue;
-                    float distance = Vector3.Distance(player.transform.position, (item.tree != null ? item.tree.WindBounds : item.renderer.bounds).ClosestPoint(player.transform.position));
-                    float near = Mathf.Clamp01(1 - distance / Mathf.Max(1, radius));
-                    float speed = player.IsBoosting ? 1f : Mathf.Min(.65f, player.FlightVisualVelocity.magnitude / Mathf.Max(1, fullEffectSpeed));
-                    item.target = Mathf.Max(item.target, near * speed);
+                    var bounds = item.tree != null ? item.tree.WindBounds : item.renderer.bounds;
+                    foreach (var sampler in samplers)
+                    {
+                        float distance = Vector3.Distance(sampler.position, bounds.ClosestPoint(sampler.position));
+                        float near = Mathf.Clamp01(1 - distance / nearRadius);
+                        item.target = Mathf.Max(item.target, near * sampler.speed);
+                    }
                 }
             }
             float old = item.weight;
-            item.weight = Mathf.MoveTowards(item.weight, item.target, Time.deltaTime / Mathf.Max(.01f, item.target > item.weight ? riseTime : fallTime));
+            item.weight = Mathf.MoveTowards(item.weight, item.target, deltaTime / (item.target > item.weight ? rise : fall));
             if (item.weight == 0 && old == 0) continue;
             // Integrate extra phase rather than multiplying absolute time: no snapping on approach/exit.
-            item.phase += Time.deltaTime * item.weight * (Mathf.Max(1, frequencyMultiplier) - 1);
+            item.phase += deltaTime * item.weight * extraFrequency;
+            float strength = Mathf.Lerp(1, strengthMultiplier, item.weight);
+            var tree = item.tree;
+            if (tree == null)
+            {
+                foreach (int slot in item.slots)
+                {
+                    item.renderer.GetPropertyBlock(block, slot);
+                    block.SetFloat(Offset, item.phase);
+                    block.SetFloat(Strength, strength);
+                    item.renderer.SetPropertyBlock(block, slot);
+                    block.Clear();
+                }
+                continue;
+            }
+            // One Get/Set per slot carries the wind floats and the tree data together (same final block as before).
+            var treeTransform = tree.transform;
+            Vector3 up = treeTransform.up;
+            Vector4 root = treeTransform.position;
+            var upHeight = new Vector4(up.x, up.y, up.z, tree.Height);
+            var bend = new Vector4(tree.bendAmount, tree.swayFrequency, tree.Phase, tree.fixedRootFraction);
+            var wind = new Vector4(Mathf.Lerp(1, treeBoostMultiplier, item.weight), item.phase, 0, 0);
             foreach (int slot in item.slots)
             {
                 item.renderer.GetPropertyBlock(block, slot);
                 block.SetFloat(Offset, item.phase);
-                block.SetFloat(Strength, Mathf.Lerp(1, strengthMultiplier, item.weight));
+                block.SetFloat(Strength, strength);
+                block.SetVector(TreeRoot, root);
+                block.SetVector(TreeUpHeight, upHeight);
+                block.SetVector(TreeBendSettings, bend);
+                block.SetVector(TreeWind, wind);
                 item.renderer.SetPropertyBlock(block, slot);
                 block.Clear();
-                if (item.tree != null) ApplyTree(item, slot);
             }
+        }
+    }
+    private void CollectSamplers()
+    {
+        samplers.Clear();
+        var scene = gameObject.scene;
+        float effectSpeed = Mathf.Max(1, fullEffectSpeed);
+        foreach (var player in Player.ActiveCombatants)
+        {
+            if (player == null || !player.isActiveAndEnabled || !player.IsAlive || player.gameObject.scene != scene) continue;
+            float speed = player.IsBoosting ? 1f : Mathf.Min(.65f, player.FlightVisualVelocity.magnitude / effectSpeed);
+            samplers.Add(new Sampler { position = player.transform.position, speed = speed });
         }
     }
     private void ApplyTree(Target item, int slot)
     {
         var tree = item.tree;
         item.renderer.GetPropertyBlock(block, slot);
-        block.SetVector("_TreeRoot", tree.transform.position);
+        block.SetVector(TreeRoot, tree.transform.position);
         Vector3 up = tree.transform.up;
-        block.SetVector("_TreeUpHeight", new Vector4(up.x,up.y,up.z,tree.Height));
-        block.SetVector("_TreeBendSettings", new Vector4(tree.bendAmount,tree.swayFrequency,tree.Phase,tree.fixedRootFraction));
-        block.SetVector("_TreeWind", new Vector4(Mathf.Lerp(1,treeBoostMultiplier,item.weight),item.phase,0,0));
+        block.SetVector(TreeUpHeight, new Vector4(up.x,up.y,up.z,tree.Height));
+        block.SetVector(TreeBendSettings, new Vector4(tree.bendAmount,tree.swayFrequency,tree.Phase,tree.fixedRootFraction));
+        block.SetVector(TreeWind, new Vector4(Mathf.Lerp(1,treeBoostMultiplier,item.weight),item.phase,0,0));
         item.renderer.SetPropertyBlock(block,slot); block.Clear();
     }
     private void OnDestroy()

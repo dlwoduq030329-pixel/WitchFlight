@@ -39,6 +39,9 @@ public sealed class BroomMountRig : MonoBehaviour
         ? Vector3.Distance(HandContactPoint.position, LeftGripPoint.position) : 0f;
     private BroomRidePoseLibrary poses;
     private int attachedBroomIndex = -1;
+    // Cached result of the broom eligibility check (re-run only when the visible broom changes).
+    private GameObject lastCheckedBroom, lastSelectedBroom;
+    private bool lastCheckedRequireSavedPose;
     [Header("Saved Eunseo test pose (local to BroomMount)")]
     public Vector3 seatPosition = new Vector3(.421f, -.177f, -.163f);
     public Vector3 seatEuler = new Vector3(-38.822f, -36.482f, 118.774f);
@@ -56,6 +59,7 @@ public sealed class BroomMountRig : MonoBehaviour
     {
         animator = body; equipment = gear;
         poses = Resources.Load<BroomRidePoseLibrary>("BroomRidePoses");
+        lastCheckedBroom = null; lastSelectedBroom = null; lastCheckedRequireSavedPose = !requireSavedPose;
         if (body == null || !body.isHuman) return;
         upper = body.GetBoneTransform(HumanBodyBones.LeftUpperArm);
         lower = body.GetBoneTransform(HumanBodyBones.LeftLowerArm);
@@ -96,9 +100,17 @@ public sealed class BroomMountRig : MonoBehaviour
     private void LateUpdate()
     {
         if (equipment == null || animator == null || hand == null || hips == null || upper == null || lower == null) return;
-        var selected = equipment.VisibleBroomForCloth;
-        if (selected != null && !equipment.SupportsIndependentBroomMount(selected)) selected = null;
-        if (selected != null && requireSavedPose && (poses == null || poses.Find(equipment.BroomPoseIndex(selected)) == null)) selected = null;
+        var visible = equipment.VisibleBroomForCloth;
+        // The pose lookup allocates (List.Find with a closure), so only re-check when the visible broom changes.
+        if (visible != lastCheckedBroom || requireSavedPose != lastCheckedRequireSavedPose)
+        {
+            lastCheckedBroom = visible; lastCheckedRequireSavedPose = requireSavedPose;
+            var candidate = visible;
+            if (candidate != null && !equipment.SupportsIndependentBroomMount(candidate)) candidate = null;
+            if (candidate != null && requireSavedPose && (poses == null || poses.Find(equipment.BroomPoseIndex(candidate)) == null)) candidate = null;
+            lastSelectedBroom = candidate;
+        }
+        var selected = lastSelectedBroom;
         if (broom != (selected != null ? selected.transform : null))
         {
             Release();

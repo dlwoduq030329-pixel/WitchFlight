@@ -2405,7 +2405,7 @@ SkinnedMeshRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 408997190583983620}
   m_Enabled: 1
-  m_CastShadows: 1
+  m_CastShadows: 0
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
   m_StaticShadowCaster: 0
@@ -7282,6 +7282,7 @@ MonoBehaviour:
   - {fileID: 2308610123258166300}
   robotRidingPose: {fileID: 908111400000000001}
   cleanerRidingMotion: {fileID: 7749333460152775506}
+  previewRidingState: AS_Broom_SitFly_Arm_Idle
 --- !u!114 &770098501100000001
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -29085,7 +29086,7 @@ SkinnedMeshRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8705888429760956635}
   m_Enabled: 1
-  m_CastShadows: 1
+  m_CastShadows: 0
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
   m_StaticShadowCaster: 0
@@ -29896,7 +29897,7 @@ MonoBehaviour:
   bodyAnimator: {fileID: 6501619761298650140}
   motionRoot: {fileID: 5553512542147760588}
   skirt: {fileID: 4440752745280166039}
-  thighRadius: 0.065
+  thighRadius: 0.085
   armRadius: 0.04
   pelvisRadius: 0.06
   pelvisHalfWidth: 0.055
@@ -29910,6 +29911,19 @@ MonoBehaviour:
   broomContact: 1
   broomRadius: 0.03
   broomContactOffset: {x: 0, y: 0, z: 0}
+  armContact: 0
+  thighContactOverTop: 1
+  thighOverTopRange: 0.85
+  frontHemLift: 0
+  frontSideHemLiftWeight: 0.5
+  frontHemLiftStart: 0.4
+  maxSegmentStretch: 1.1
+  frontCrotchTuck: 0.35
+  frontCrotchTuckForward: 0.1
+  frontCrotchTuckDown: 0
+  frontCrotchHangForward: 0.3
+  frontCrotchSideWeight: 0
+  frontCrotchSideSpread: 0.03
 --- !u!114 &6375071565387993187
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -31429,6 +31443,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 7371807189395763488}
     m_Modifications:
+    - target: {fileID: 2851842485196180562, guid: 8f42203442b2aaf4c89309d7ace6e99e, type: 3}
+      propertyPath: m_CastShadows
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 3977140930526558821, guid: 8f42203442b2aaf4c89309d7ace6e99e, type: 3}
       propertyPath: m_Name
       value: SlowBroom
@@ -31475,6 +31493,14 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4347979029812733126, guid: 8f42203442b2aaf4c89309d7ace6e99e, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6460937262444196665, guid: 8f42203442b2aaf4c89309d7ace6e99e, type: 3}
+      propertyPath: m_CastShadows
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8522848091552675741, guid: 8f42203442b2aaf4c89309d7ace6e99e, type: 3}
+      propertyPath: m_CastShadows
       value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
@@ -32505,6 +32531,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 7371807189395763488}
     m_Modifications:
+    - target: {fileID: 53225116863623392, guid: 11a1ed608be0eea459e822250f08cbe8, type: 3}
+      propertyPath: m_CastShadows
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 1716154798868109688, guid: 11a1ed608be0eea459e822250f08cbe8, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0

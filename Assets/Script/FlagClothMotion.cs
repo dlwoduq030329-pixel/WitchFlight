@@ -26,6 +26,11 @@ public sealed class FlagClothMotion : MonoBehaviour
     private Transform torso;
     private readonly List<Link> links=new();
     private struct Link { public int a,b; public Link(int a,int b){this.a=a;this.b=b;} }
+    // Per-frame caches: rest lengths and pin reach do not change between substeps of one frame.
+    private Link[] linkArray;
+    private float[] linkRest, linkWeightA, linkWeightB, pinReach;
+    private int[] vertexCell;
+    private float[] vertexFx, vertexFy;
     public Vector3 MeanWorldOffset { get; private set; }
     public float MeasuredSpeed { get; private set; }
 
@@ -45,6 +50,20 @@ public sealed class FlagClothMotion : MonoBehaviour
             if(x>0 && y>0){links.Add(new Link(index,index-Columns-1));links.Add(new Link(index-1,index-Columns));}
             // Two-point bending links stop the fabric collapsing into a rope.
             if(x>1)links.Add(new Link(index,index-2));if(y>1)links.Add(new Link(index,index-2*Columns));
+        }
+        linkArray=links.ToArray();linkRest=new float[linkArray.Length];
+        linkWeightA=new float[linkArray.Length];linkWeightB=new float[linkArray.Length];
+        for(int i=0;i<linkArray.Length;i++)
+        {
+            linkWeightA[i]=linkArray[i].a%Columns==0?0:1;linkWeightB[i]=linkArray[i].b%Columns==0?0:1;
+        }
+        pinReach=new float[gridRest.Length];
+        vertexCell=new int[rest.Length];vertexFx=new float[rest.Length];vertexFy=new float[rest.Length];
+        for(int i=0;i<rest.Length;i++)
+        {
+            float gx=Mathf.Clamp01(uv[i].x)*(Columns-1),gy=Mathf.Clamp01(uv[i].y)*(Rows-1);
+            int x=Mathf.Min(Columns-2,Mathf.FloorToInt(gx)),y=Mathf.Min(Rows-2,Mathf.FloorToInt(gy));
+            vertexCell[i]=y*Columns+x;vertexFx[i]=gx-x;vertexFy[i]=gy-y;
         }
         sound=GetComponent<AudioSource>() ?? gameObject.AddComponent<AudioSource>();
         sound.playOnAwake=false;sound.loop=true;sound.clip=flutterClip;sound.spatialBlend=1;sound.dopplerLevel=0;
@@ -76,6 +95,13 @@ public sealed class FlagClothMotion : MonoBehaviour
         float stiffness=shapeStiffness*Mathf.Lerp(1f,carried?carriedShapeRetention:1f,wind);
         float flutterForce=1f+25f*wind*(carried?carriedFlutterStrength:1f);
         int steps=Mathf.Clamp(Mathf.CeilToInt(frameTime*120),1,8);float h=frameTime/steps;
+        // Substep frames differ only by position/rotation, so distances between anchors are the same for all of them.
+        Matrix4x4 shape=Matrix4x4.TRS(Vector3.zero,rot,scale);
+        for(int l=0;l<linkArray.Length;l++)linkRest[l]=shape.MultiplyVector(gridRest[linkArray[l].b]-gridRest[linkArray[l].a]).magnitude;
+        for(int i=0;i<gridRest.Length;i++){int pin=i/Columns*Columns;pinReach[i]=shape.MultiplyVector(gridRest[i]-gridRest[pin]).magnitude*1.02f;}
+        // The torso and gravity do not change during this call; read them once instead of per point per pass.
+        bool hasTorso=torso!=null;Vector3 torsoPosition=hasTorso?torso.position:Vector3.zero;
+        Vector3 gravity=Physics.gravity;
         // Fixed-size substeps with velocity rescaling avoid render-frame-rate dependence.
         for(int step=0;step<steps;step++)
         {
@@ -91,33 +117,46 @@ public sealed class FlagClothMotion : MonoBehaviour
                 velocity=Vector3.ClampMagnitude(velocity,180);
                 Vector3 air=Vector3.right*.35f-velocity;
                 float u=(i%Columns)/(float)(Columns-1);
-                Vector3 acceleration=Physics.gravity+air*airDrag+(anchors[i]-points[i])*stiffness;
+                Vector3 acceleration=gravity+air*airDrag+(anchors[i]-points[i])*stiffness;
                 acceleration+=normal*(Mathf.Sin(phase-u*8+i*.13f)*flutterForce*u);
                 Vector3 old=points[i];points[i]+=velocity*h+Vector3.ClampMagnitude(acceleration,200)*h*h;previous[i]=old;
             }
+            // Same math as before, written per component: Vector3 operators are not inlined by Mono and this loop
+            // runs up to 8 substeps x 10 passes x ~600 links per frame.
             for(int pass=0;pass<10;pass++)
             {
-                foreach(var link in links)
+                for(int l=0;l<linkArray.Length;l++)
                 {
-                    Vector3 delta=points[link.b]-points[link.a];float length=delta.magnitude;
+                    float wa=linkWeightA[l],wb=linkWeightB[l];
+                    float weightSum=wa+wb;
+                    if(weightSum==0)continue;
+                    int a=linkArray[l].a,b=linkArray[l].b;
+                    float dx=points[b].x-points[a].x,dy=points[b].y-points[a].y,dz=points[b].z-points[a].z;
+                    float length=Mathf.Sqrt(dx*dx+dy*dy+dz*dz);
                     if(length<.000001f)continue;
-                    float restLength=(anchors[link.b]-anchors[link.a]).magnitude;
-                    float wa=link.a%Columns==0?0:1,wb=link.b%Columns==0?0:1;
-                    if(wa+wb==0)continue;
-                    Vector3 correction=delta*((length-restLength)/length/(wa+wb));
-                    points[link.a]+=correction*wa;points[link.b]-=correction*wb;
+                    float k=(length-linkRest[l])/length/weightSum;
+                    float cx=dx*k,cy=dy*k,cz=dz*k;
+                    points[a].x+=cx*wa;points[a].y+=cy*wa;points[a].z+=cz*wa;
+                    points[b].x-=cx*wb;points[b].y-=cy*wb;points[b].z-=cz*wb;
                 }
                 for(int i=0;i<points.Length;i++)
                 {
                     int pin=i/Columns*Columns;
                     if(i==pin){points[i]=anchors[i];continue;}
-                    float reach=(anchors[i]-anchors[pin]).magnitude*1.02f;
-                    points[i]=anchors[pin]+Vector3.ClampMagnitude(points[i]-anchors[pin],reach);
+                    float ox=points[i].x-anchors[pin].x,oy=points[i].y-anchors[pin].y,oz=points[i].z-anchors[pin].z;
+                    float reach=pinReach[i];float distanceSquared=ox*ox+oy*oy+oz*oz;
+                    if(distanceSquared>reach*reach){float s=reach/Mathf.Sqrt(distanceSquared);ox*=s;oy*=s;oz*=s;}
+                    points[i].x=anchors[pin].x+ox;points[i].y=anchors[pin].y+oy;points[i].z=anchors[pin].z+oz;
                     // A small torso exclusion keeps loose cloth out of the character's chest.
-                    if(torso!=null)
+                    if(hasTorso)
                     {
-                        Vector3 away=points[i]-torso.position;
-                        if(away.sqrMagnitude<.0324f && away.sqrMagnitude>.000001f)points[i]=torso.position+away.normalized*.18f;
+                        float ax=points[i].x-torsoPosition.x,ay=points[i].y-torsoPosition.y,az=points[i].z-torsoPosition.z;
+                        float awaySquared=ax*ax+ay*ay+az*az;
+                        if(awaySquared<.0324f && awaySquared>.000001f)
+                        {
+                            float s=.18f/Mathf.Sqrt(awaySquared);
+                            points[i].x=torsoPosition.x+ax*s;points[i].y=torsoPosition.y+ay*s;points[i].z=torsoPosition.z+az*s;
+                        }
                     }
                 }
             }
@@ -127,12 +166,12 @@ public sealed class FlagClothMotion : MonoBehaviour
         MeanWorldOffset=Vector3.zero;
         for(int i=0;i<points.Length;i++)MeanWorldOffset+=points[i]-anchors[i];
         MeanWorldOffset/=points.Length;
+        Matrix4x4 toLocal=cloth.transform.worldToLocalMatrix;
         for(int i=0;i<vertices.Length;i++)
         {
-            float gx=Mathf.Clamp01(uv[i].x)*(Columns-1),gy=Mathf.Clamp01(uv[i].y)*(Rows-1);
-            int x=Mathf.Min(Columns-2,Mathf.FloorToInt(gx)),y=Mathf.Min(Rows-2,Mathf.FloorToInt(gy));int a=y*Columns+x;
-            Vector3 world=Vector3.Lerp(Vector3.Lerp(points[a],points[a+1],gx-x),Vector3.Lerp(points[a+Columns],points[a+Columns+1],gx-x),gy-y);
-            vertices[i]=cloth.transform.InverseTransformPoint(world);
+            int a=vertexCell[i];float fx=vertexFx[i];
+            Vector3 world=Vector3.Lerp(Vector3.Lerp(points[a],points[a+1],fx),Vector3.Lerp(points[a+Columns],points[a+Columns+1],fx),vertexFy[i]);
+            vertices[i]=toLocal.MultiplyPoint3x4(world);
         }
         mesh.vertices=vertices;mesh.RecalculateNormals();mesh.RecalculateBounds();
         sound.volume=audible && carried?wind*.28f:0;sound.pitch=Mathf.Lerp(.75f,1.8f,wind);

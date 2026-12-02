@@ -31,6 +31,17 @@ public sealed class HighAltitudeClouds : MonoBehaviour
     private Material cloudMaterial, ringMaterial;
 
     private int cursor;
+    private static readonly int ColorId = Shader.PropertyToID("_Color"), ShadeId = Shader.PropertyToID("_Shade");
+    private static readonly int HolesAId = Shader.PropertyToID("_HolesA"), HolesBId = Shader.PropertyToID("_HolesB");
+    // Ring vertex buffer and unit-circle table reused every frame (same values as the per-vertex SetPosition loop).
+    private const int RingVertexCount = 48;
+    private readonly Vector3[] ringPositions = new Vector3[RingVertexCount];
+    private static readonly float[] ringCos = new float[RingVertexCount], ringSin = new float[RingVertexCount];
+    private static bool ringTableReady;
+    // Cloud bounds rebuilt at most once per frame, plus their union for a cheap early reject.
+    private Bounds[] cloudBounds = System.Array.Empty<Bounds>();
+    private int cloudBoundsCount, cloudBoundsFrame = -1;
+    private Bounds cloudUnion;
     private void InitializeVisuals()
     {
         cloudRenderers=GetComponentsInChildren<MeshRenderer>(true);
@@ -49,7 +60,7 @@ public sealed class HighAltitudeClouds : MonoBehaviour
             foreach(var renderer in cloudRenderers) renderer.sharedMaterial=cloudMaterial;
             foreach(var ring in rings)if(ring!=null)ring.sharedMaterial=ringMaterial;
         }
-        appliedOpacity=-1;
+        appliedOpacity=-1;cloudBoundsFrame=-1;
         ApplyOpacity();
     }
     private void ApplyOpacity()
@@ -61,8 +72,8 @@ public sealed class HighAltitudeClouds : MonoBehaviour
         {
             if(renderer==null)continue;
             renderer.GetPropertyBlock(previewBlock);
-            previewBlock.SetColor("_Color",new Color(cloudColor.r,cloudColor.g,cloudColor.b,opacity));
-            previewBlock.SetColor("_Shade",shadeColor);
+            previewBlock.SetColor(ColorId,new Color(cloudColor.r,cloudColor.g,cloudColor.b,opacity));
+            previewBlock.SetColor(ShadeId,shadeColor);
             renderer.SetPropertyBlock(previewBlock);previewBlock.Clear();
         }
         appliedOpacity=opacity;
@@ -93,10 +104,37 @@ public sealed class HighAltitudeClouds : MonoBehaviour
             var normal=direction[i];var right=Vector3.Cross(normal,Mathf.Abs(normal.y)>.95f?Vector3.right:Vector3.up).normalized;var up=Vector3.Cross(normal,right);
             Vector3 center=((Vector3)holesA[i]+(Vector3)holesB[i])*.5f;
             float radius=ringRadius*(.65f+age*1.1f);
-            for(int v=0;v<48;v++){float angle=v*Mathf.PI*2/48;float irregular=1+.04f*Mathf.Sin(v*3.1f+age*4);line.SetPosition(v,center+(right*Mathf.Cos(angle)+up*Mathf.Sin(angle))*radius*irregular);}
+            EnsureRingTable();
+            for(int v=0;v<RingVertexCount;v++){float irregular=1+.04f*Mathf.Sin(v*3.1f+age*4);ringPositions[v]=center+(right*ringCos[v]+up*ringSin[v])*radius*irregular;}
+            if(line.positionCount!=RingVertexCount)line.positionCount=RingVertexCount;
+            line.SetPositions(ringPositions);
             var color=new Color(.9f,.96f,1,(1-age/.8f)*.5f);line.startColor=line.endColor=color;
         }
-        cloudMaterial.SetVectorArray("_HolesA",holesA);cloudMaterial.SetVectorArray("_HolesB",holesB);
+        cloudMaterial.SetVectorArray(HolesAId,holesA);cloudMaterial.SetVectorArray(HolesBId,holesB);
+    }
+    private static void EnsureRingTable()
+    {
+        if(ringTableReady)return;
+        for(int v=0;v<RingVertexCount;v++){float angle=v*Mathf.PI*2/48;ringCos[v]=Mathf.Cos(angle);ringSin[v]=Mathf.Sin(angle);}
+        ringTableReady=true;
+    }
+    private void RefreshCloudBounds()
+    {
+        if(cloudBoundsFrame==Time.frameCount)return;
+        cloudBoundsFrame=Time.frameCount;
+        cloudBoundsCount=0;
+        if(cloudRenderers==null)return;
+        if(cloudBounds.Length<cloudRenderers.Length)cloudBounds=new Bounds[cloudRenderers.Length];
+        foreach(var renderer in cloudRenderers)
+        {
+            if(renderer==null || !renderer.gameObject.activeInHierarchy)continue;
+            // Conservative billboard bounds follow edited transforms, including newly scaled puffs.
+            var cloudTransform=renderer.transform;
+            float radius=cloudTransform.lossyScale.magnitude*.5f;
+            var bounds=new Bounds(cloudTransform.position,Vector3.one*radius*2);
+            if(cloudBoundsCount==0)cloudUnion=bounds;else cloudUnion.Encapsulate(bounds);
+            cloudBounds[cloudBoundsCount++]=bounds;
+        }
     }
     private void TrackPassage(Transform source,float radius,float now,bool magic)
     {
@@ -123,15 +161,20 @@ public sealed class HighAltitudeClouds : MonoBehaviour
     private bool CrossesCloud(Vector3 a,Vector3 b)
     {
         if(cloudRenderers==null)return false;
-        foreach(var renderer in cloudRenderers)
+        RefreshCloudBounds();
+        if(cloudBoundsCount==0)return false;
+        // Every hit below lies inside the segment's AABB and inside the union, so a miss here is a miss everywhere.
+        var segment=new Bounds(a,Vector3.zero);segment.Encapsulate(b);
+        if(!cloudUnion.Intersects(segment))return false;
+        Vector3 delta=b-a;
+        bool cast=delta.sqrMagnitude>.001f;
+        var ray=cast?new Ray(a,delta.normalized):default;
+        float length=cast?delta.magnitude:0;
+        for(int i=0;i<cloudBoundsCount;i++)
         {
-            if(renderer==null || !renderer.gameObject.activeInHierarchy)continue;
-            // Conservative billboard bounds follow edited transforms, including newly scaled puffs.
-            float radius=renderer.transform.lossyScale.magnitude*.5f;
-            var bounds=new Bounds(renderer.transform.position,Vector3.one*radius*2);
-            Vector3 delta=b-a;
+            var bounds=cloudBounds[i];
             if(bounds.Contains(a)||bounds.Contains(b))return true;
-            if(delta.sqrMagnitude>.001f && bounds.IntersectRay(new Ray(a,delta.normalized),out float distance) && distance<=delta.magnitude)return true;
+            if(cast && bounds.IntersectRay(ray,out float distance) && distance<=length)return true;
         }
         return false;
     }
@@ -148,5 +191,5 @@ public sealed class HighAltitudeClouds : MonoBehaviour
         if(cloudMaterial!=null){if(Application.isPlaying)Destroy(cloudMaterial);else DestroyImmediate(cloudMaterial);cloudMaterial=null;}
         if(ringMaterial!=null){if(Application.isPlaying)Destroy(ringMaterial);else DestroyImmediate(ringMaterial);ringMaterial=null;}
     }
-    private void OnTransformChildrenChanged(){if(!Application.isPlaying)cloudRenderers=GetComponentsInChildren<MeshRenderer>(true);appliedOpacity=-1;}
+    private void OnTransformChildrenChanged(){if(!Application.isPlaying)cloudRenderers=GetComponentsInChildren<MeshRenderer>(true);appliedOpacity=-1;cloudBoundsFrame=-1;}
 }

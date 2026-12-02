@@ -73,6 +73,7 @@ public sealed class RearThreatCamera : MonoBehaviour
         public TMP_Text caption;
         public int captionDistance = int.MinValue, captionKind = -1;
         public TMP_FontAsset captionFont;
+        public char[] captionBuffer;
         public Texture oldTexture;
         public bool visible;
         public float reveal, nextFrame;
@@ -105,12 +106,15 @@ public sealed class RearThreatCamera : MonoBehaviour
         sightOriginChecked = false;
         localVisualsCollected = false;
         candidates.Clear();
+        // The main camera does not move during this pass; read its position once.
+        Vector3 cameraPosition = main.transform.position;
         foreach (Player enemy in Player.ActiveCombatants)
         {
             if (enemy == null || enemy == local || enemy.Object == null || !enemy.Object.IsValid ||
                 !enemy.IsAlive || enemy.Runner != local.Runner || enemy.TeamIndex <= 0 || enemy.TeamIndex == local.TeamIndex ||
                 enemy.IsHiddenBySmokeFor(local)) continue;
-            Vector3 delta = enemy.LockAimPoint - main.transform.position;
+            Vector3 aimPoint = enemy.LockAimPoint;
+            Vector3 delta = aimPoint - cameraPosition;
             int side = RearSector(main.transform.InverseTransformDirection(delta));
             if (side == 0) continue;
             // Replicated target ID is enough: show the attacker as soon as targeting begins,
@@ -118,8 +122,8 @@ public sealed class RearThreatCamera : MonoBehaviour
             // Healing locks are never attack warnings, even during a loadout transition.
             bool locking = settings.showLockingThreats && !enemy.SelectedMagicStats.TargetsAllies &&
                 enemy.HasLockTarget(local.Object);
-            if (locking && HasClearSight(main.transform.position, enemy.LockAimPoint))
-                AddThreat(side, enemy.LockAimPoint, delta.sqrMagnitude, locking, false);
+            if (locking && HasClearSight(cameraPosition, aimPoint))
+                AddThreat(side, aimPoint, delta.sqrMagnitude, locking, false);
         }
         // Releasing a lock to fire must not close the view while its shot approaches.
         // Classify each shot by its CURRENT position, even if its caster turns or dies.
@@ -130,11 +134,12 @@ public sealed class RearThreatCamera : MonoBehaviour
                 if (shot == null || shot.Object == null || !shot.Object.IsValid || shot.Runner != local.Runner ||
                     shot.Finished || shot.IsConstruct || shot.IsMine || shot.Settled || shot.ShooterTeam <= 0 ||
                     shot.ShooterTeam == local.TeamIndex) continue;
-                Vector3 delta = shot.transform.position - main.transform.position;
+                Vector3 shotPosition = shot.transform.position;
+                Vector3 delta = shotPosition - cameraPosition;
                 int side = RearSector(main.transform.InverseTransformDirection(delta));
                 if (side == 0 || !shot.IsThreatTo(local)) continue;
-                if (!HasClearSight(main.transform.position, shot.transform.position)) continue;
-                AddThreat(side, shot.transform.position, delta.sqrMagnitude, false, true);
+                if (!HasClearSight(cameraPosition, shotPosition)) continue;
+                AddThreat(side, shotPosition, delta.sqrMagnitude, false, true);
             }
             // Ice follow-up shards outlive their networked core projectile.
             foreach (IceImpactFollowUpVisual batch in IceImpactFollowUpVisual.ActiveVisuals)
@@ -146,9 +151,9 @@ public sealed class RearThreatCamera : MonoBehaviour
                 batch.CollectFlyingShardPositions(shardPositions);
                 foreach (Vector3 point in shardPositions)
                 {
-                    Vector3 delta = point - main.transform.position;
+                    Vector3 delta = point - cameraPosition;
                     int side = RearSector(main.transform.InverseTransformDirection(delta));
-                    if (side != 0 && HasClearSight(main.transform.position, point))
+                    if (side != 0 && HasClearSight(cameraPosition, point))
                         AddThreat(side, point, delta.sqrMagnitude, false, true);
                 }
             }
@@ -193,6 +198,41 @@ public sealed class RearThreatCamera : MonoBehaviour
     }
 
     private static int ThreatPriority(Threat threat) => threat.projectile ? 2 : threat.locking ? 1 : 0;
+
+    // Indexed by caption kind: (isRight ? 4 : 0) + (incoming ? 2 : locking ? 1 : 0).
+    private static readonly string[] KoreanCaptions = BuildCaptions(true);
+    private static readonly string[] EnglishCaptions = BuildCaptions(false);
+    private const string CaptionDistanceSeparator = "  ·  ";
+
+    private static string[] BuildCaptions(bool korean)
+    {
+        var labels = new string[8];
+        for (int kind = 0; kind < labels.Length; kind++)
+        {
+            bool isRight = kind >= 4, incoming = (kind & 2) != 0, locking = (kind & 1) != 0;
+            labels[kind] = korean
+                ? (isRight ? "우후방" : "좌후방") + (incoming ? " · 투사체" : locking ? " · 록온" : "")
+                : (isRight ? "REAR RIGHT" : "REAR LEFT") + (incoming ? " · INCOMING" : locking ? " · LOCK" : "");
+        }
+        return labels;
+    }
+
+    // Writes "{label}  ·  {distance}m" into a reused buffer (distance >= 0) instead of a new string.
+    private static void SetDistanceCaption(View view, string label, int distance)
+    {
+        int digits = 1;
+        for (int d = distance; d >= 10; d /= 10) digits++;
+        int length = label.Length + CaptionDistanceSeparator.Length + digits + 1;
+        if (view.captionBuffer == null || view.captionBuffer.Length < length)
+            view.captionBuffer = new char[Mathf.Max(32, length)];
+        char[] buffer = view.captionBuffer;
+        label.CopyTo(0, buffer, 0, label.Length);
+        CaptionDistanceSeparator.CopyTo(0, buffer, label.Length, CaptionDistanceSeparator.Length);
+        int end = label.Length + CaptionDistanceSeparator.Length + digits;
+        for (int i = end - 1, d = distance; i >= end - digits; i--, d /= 10) buffer[i] = (char)('0' + d % 10);
+        buffer[end] = 'm';
+        view.caption.SetCharArray(buffer, 0, length);
+    }
 
     internal static int RearSector(Vector3 cameraRelative)
     {
@@ -274,10 +314,12 @@ public sealed class RearThreatCamera : MonoBehaviour
             int kind = (isRight ? 4 : 0) + (incoming ? 2 : locking ? 1 : 0);
             if (view.captionDistance != distance || view.captionKind != kind || view.captionFont != view.caption.font)
             {
-                string label = (isRight ? "우후방" : "좌후방") + (incoming ? " · 투사체" : locking ? " · 록온" : "");
+                // Same strings as before, prebuilt per kind so a distance change allocates nothing.
+                string label = KoreanCaptions[kind];
                 if (view.caption.font == null || !view.caption.font.HasCharacters(label))
-                    label = (isRight ? "REAR RIGHT" : "REAR LEFT") + (incoming ? " · INCOMING" : locking ? " · LOCK" : "");
-                view.caption.text = threat != null ? $"{label}  ·  {distance}m" : label;
+                    label = EnglishCaptions[kind];
+                if (threat != null && distance >= 0) SetDistanceCaption(view, label, distance);
+                else view.caption.text = threat != null ? $"{label}  ·  {distance}m" : label;
                 view.caption.color = locking || incoming ? new Color(1f, .65f, .5f) : Color.white;
                 view.captionDistance = distance; view.captionKind = kind; view.captionFont = view.caption.font;
             }

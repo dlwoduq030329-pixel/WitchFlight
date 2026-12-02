@@ -52,15 +52,24 @@ public sealed class LobbySkirtSoftBone : EZSoftBoneColliderBase
     [SerializeField, Range(1f, 2f)] private float maxSegmentStretch = 1.1f;
     public float MaxSegmentStretch => maxSegmentStretch;
     [Header("가운데 앞판 가랑이 접기")]
-    [Tooltip("가운데 앞판(Skirt_F)을 두 허벅지 사이로 아래·뒤로 접어 넣는 총 각도(도)입니다. 빗자루·허벅지에 닿으면 거기서 멈춥니다. 0이면 끕니다.")]
-    [SerializeField, Range(0f, 90f)] private float frontCrotchTuck = 0f;
-    [Tooltip("접기 시작할 위치(체인 길이 비율)입니다. 0 = 허리, 1 = 밑단.")]
-    [SerializeField, Range(0f, .9f)] private float frontCrotchTuckStart = .3f;
-    [Tooltip("접은 뒤 빗자루·허벅지 밖으로 되돌릴 때 마디 하나가 돌 수 있는 최대 각도(도)입니다.")]
-    [SerializeField, Range(1f, 45f)] private float frontCrotchContactTurn = 15f;
+    [Tooltip("빗자루 탑승 중 가운데 앞판(Skirt_F)을 가랑이 지점으로 당겨 두 허벅지 사이에 끼우는 세기(0~1)입니다. 끼운 아래쪽은 다리 사이로 늘어집니다. 마디 길이는 유지하고 회전만 합니다. 0이면 끕니다.")]
+    [SerializeField, Range(0f, 1f)] private float frontCrotchTuck = .35f;
+    [Tooltip("끼울 지점: 두 고관절 가운데에서 몸 앞쪽으로 떨어진 거리(m)입니다.")]
+    [SerializeField, Range(-.1f, .2f)] private float frontCrotchTuckForward = .10f;
+    [Tooltip("끼울 지점: 두 고관절 가운데에서 아래로 떨어진 거리(m)입니다.")]
+    [SerializeField, Range(-.05f, .2f)] private float frontCrotchTuckDown = 0f;
+    [Tooltip("끼운 지점 아래 천이 늘어지는 방향의 앞쪽 비율입니다. 0 = 바로 아래, 1 = 아래와 앞의 중간.")]
+    [SerializeField, Range(0f, 1f)] private float frontCrotchHangForward = .3f;
+    [Tooltip("가운데 앞판 양옆 줄기(Skirt_01_*)도 따라 끼우는 비율입니다. 정면에서 V자로 모이게 합니다.")]
+    [SerializeField, Range(0f, 1f)] private float frontCrotchSideWeight = 0f;
+    [Tooltip("양옆 줄기를 끼울 지점의 좌우 간격(m)입니다.")]
+    [SerializeField, Range(0f, .1f)] private float frontCrotchSideSpread = .03f;
     public float FrontCrotchTuck => frontCrotchTuck;
-    public float FrontCrotchTuckStart => frontCrotchTuckStart;
-    public float FrontCrotchContactTurn => frontCrotchContactTurn;
+    public float FrontCrotchTuckForward => frontCrotchTuckForward;
+    public float FrontCrotchTuckDown => frontCrotchTuckDown;
+    public float FrontCrotchHangForward => frontCrotchHangForward;
+    public float FrontCrotchSideWeight => frontCrotchSideWeight;
+    public float FrontCrotchSideSpread => frontCrotchSideSpread;
     public float FrontHemLift => frontHemLift;
     public float FrontSideHemLiftWeight => frontSideHemLiftWeight;
     public float FrontHemLiftStart => frontHemLiftStart;
@@ -178,6 +187,8 @@ public sealed class LobbySkirtSoftBone : EZSoftBoneColliderBase
         for (int i = 0; i < capsules.Length; i++)
         {
             if (capsules[i].from == null || capsules[i].to == null) continue;
+            // 0, 1: thighs follow the Inspector value live, so it can be matched to the visible leg.
+            if (i <= 1) capsules[i].modelRadius = thighRadius;
             capsules[i].a = capsules[i].from.position;
             capsules[i].b = capsules[i].to.position;
             capsules[i].radius = (capsules[i].modelRadius + clearance) * scale;
