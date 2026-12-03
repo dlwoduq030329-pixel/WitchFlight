@@ -61,7 +61,8 @@ public sealed class InstantMagicScopeUI : MaskableGraphic
             return RobbyMagicPractice.Instance != null && RobbyMagicPractice.Instance.IsInstantScopeAiming;
         }
     }
-    public static float LookSensitivityMultiplier => Requested ? .15f : 1f;
+    // Zoom sensitivity is a percent of the base sensitivity (Settings > 조작 > 줌 감도). 100 = same as base.
+    public static float LookSensitivityMultiplier => Requested ? ControlSettings.ZoomSensitivityMultiplier : 1f;
 
     public static float Advance(float current, bool aiming)
     {

@@ -2,7 +2,7 @@ using UnityEngine;
 
 // Attach to SUIMONO_Module. Other scenes without this component retain their original settings.
 [DisallowMultipleComponent]
-public sealed class WaterCaptureSettings : MonoBehaviour
+public sealed partial class WaterCaptureSettings : MonoBehaviour
 {
     [Tooltip("URP Asset Renderer List의 WaterCapture_Renderer 위치. 기본 카메라는 변경하지 않습니다.")]
     [Min(0)] public int rendererIndex = 1;

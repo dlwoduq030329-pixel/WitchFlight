@@ -7,7 +7,7 @@ using UnityEngine.UI;
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Player))]
 [DefaultExecutionOrder(100)]
-public sealed class hpfollow : MonoBehaviour
+public sealed partial class hpfollow : MonoBehaviour
 {
     [Header("HP bar")]
     [Tooltip("사용자가 제작한 UI 프리팹을 넣습니다. 비워 두면 기본 체력바를 자동으로 만듭니다.")]
@@ -131,8 +131,7 @@ public sealed class hpfollow : MonoBehaviour
             return;
         }
 
-        Vector3 position = headAnchor != null ? headAnchor.position : transform.position + Vector3.up * (1.5f * owner.WorldScaleMultiplier);
-        position += worldOffset * owner.WorldScaleMultiplier;
+        Vector3 position = BarAnchorPosition();
         Vector3 viewport = viewCamera.WorldToViewportPoint(position);
         if (viewport.z <= 0f || viewport.x < 0f || viewport.x > 1f || viewport.y < 0f || viewport.y > 1f)
         {

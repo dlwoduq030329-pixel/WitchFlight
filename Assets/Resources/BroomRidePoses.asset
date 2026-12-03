@@ -15,15 +15,15 @@ MonoBehaviour:
   poses:
   - broomIndex: 1
     mount:
-      position: {x: -0.01339328, y: 0.7411781, z: 0.1188107}
+      position: {x: -0.014013703, y: 0.74194103, z: 0.07382144}
       scale: {x: 1, y: 1, z: 1}
       rotation: {x: 0.67322326, y: 0.16382748, z: -0.6526366, w: 0.30658844}
     seat:
-      position: {x: 0.4210001, y: -0.17699999, z: -0.16300002}
+      position: {x: 0.37714243, y: -0.16708496, z: -0.16121142}
       scale: {x: 1, y: 1, z: 1}
       rotation: {x: -0.4148125, y: 0.12131129, z: 0.717943, w: 0.54568493}
     grip:
-      position: {x: 0.1644904, y: -0.009546459, z: -0.10419269}
+      position: {x: 0.12063275, y: 0.0003685616, z: -0.10240409}
       scale: {x: 1, y: 1, z: 1}
       rotation: {x: 0.14615399, y: -0.048721455, z: 0.06364959, w: 0.9860091}
     broom:
@@ -42,17 +42,19 @@ MonoBehaviour:
     headPitch: 0
     lobbyPitch: 0
     lobbyYaw: 0
+    openHand: 0
+    forearmTwist: 0
   - broomIndex: 3
     mount:
-      position: {x: -0.01339328, y: 0.7411781, z: 0.1188107}
+      position: {x: 0.013894287, y: 0.7403537, z: -0.028684095}
       scale: {x: 1, y: 1, z: 1}
       rotation: {x: 0.67322326, y: 0.16382748, z: -0.6526366, w: 0.30658844}
     seat:
-      position: {x: 0.43583316, y: -0.09217337, z: -0.22202936}
+      position: {x: 0.2886815, y: -0.08039141, z: -0.19542903}
       scale: {x: 1, y: 1, z: 1}
       rotation: {x: -0.4148125, y: 0.12131129, z: 0.717943, w: 0.54568493}
     grip:
-      position: {x: 0.09301739, y: 0.117371455, z: -0.10559477}
+      position: {x: -0.054134272, y: 0.12915342, z: -0.078994446}
       scale: {x: 1, y: 1, z: 1}
       rotation: {x: -0.5716565, y: 0.106886715, z: 0.17097203, w: -0.7953318}
     broom:
@@ -68,20 +70,22 @@ MonoBehaviour:
     spineLean: 20
     straightWrist: 1
     legSpread: 20
-    headPitch: 0
+    headPitch: 24.5
     lobbyPitch: 0
     lobbyYaw: 0
+    openHand: 0
+    forearmTwist: 0
   - broomIndex: 2
     mount:
-      position: {x: -0.01339328, y: 0.7411781, z: 0.1188107}
+      position: {x: -0.007909811, y: 0.8377055, z: -0.2279636}
       scale: {x: 1, y: 1, z: 1}
       rotation: {x: 0.67322326, y: 0.16382748, z: -0.6526366, w: 0.30658844}
     seat:
-      position: {x: 0.421, y: -0.177, z: -0.163}
+      position: {x: 0.09825827, y: -0.038208462, z: -0.084420815}
       scale: {x: 1, y: 1, z: 1}
       rotation: {x: -0.4148125, y: 0.12131129, z: 0.717943, w: 0.54568493}
     grip:
-      position: {x: 0.19769888, y: 0.08598643, z: 0.052225888}
+      position: {x: -0.07125257, y: 0.20164604, z: 0.11770854}
       scale: {x: 1, y: 1, z: 1}
       rotation: {x: 0.060451467, y: -0.039663505, z: 0.1951065, w: -0.9781135}
     broom:
@@ -100,3 +104,39 @@ MonoBehaviour:
     headPitch: 40
     lobbyPitch: 0
     lobbyYaw: 25
+    openHand: 0
+    forearmTwist: 0
+  - broomIndex: 5
+    mount:
+      position: {x: -0.3529758, y: 1.5867498, z: -0.086245015}
+      scale: {x: 1, y: 1, z: 1}
+      rotation: {x: -0.9174354, y: 0.13185486, z: -0.22638062, w: -0.29946437}
+    seat:
+      position: {x: 0.29330912, y: 0.2784346, z: 0.7383903}
+      scale: {x: 1, y: 1, z: 1}
+      rotation: {x: 0.7081478, y: -0.0058400305, z: 0.17728864, w: -0.6834192}
+    grip:
+      position: {x: 0.29814926, y: 0.5764277, z: 0.6043666}
+      scale: {x: 1, y: 1, z: 1}
+      rotation: {x: -0.105005704, y: 0.9526462, z: -0.273893, w: 0.080136195}
+    broom:
+      position: {x: 0.008296602, y: 0.0012161415, z: 0.0065405536}
+      scale: {x: 0.22700748, y: 0.22700748, z: 0.22700748}
+      rotation: {x: 0, y: 0, z: 0, w: 1}
+    handContact:
+      position: {x: -0.005234504, y: 0.037160993, z: -0.01039644}
+      scale: {x: 1, y: 1, z: 1}
+      rotation: {x: 0, y: 0, z: 0, w: 1}
+    handWeight: 1
+    alignPelvis: 1
+    spineLean: 31
+    straightWrist: 0
+    legSpread: 20
+    headPitch: 40
+    lobbyPitch: 0
+    lobbyYaw: 25
+    openHand: 0.75
+    forearmTwist: 0.8
+  ridingSkinShrink:
+  - shape: "sholder_\u80A9_L"
+    weight: 100

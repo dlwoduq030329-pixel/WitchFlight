@@ -99,6 +99,7 @@ $source+=@'
 public class NetworkGameManager {
  public static NetworkGameManager Instance;public NetworkRunner _runner=new();
  public bool cancelRequested,IsMigratingDeathMatch,stopInProgress,IsBotMatch=true,isGameStarting=true;
+ public void ApplyRandomMatchBotIdentity(PlayerData bot){}
  public bool IsRoomHost=>_runner.IsServer&&_runner.IsRunning;
  public int RequiredPlayerCount=10;public int ConnectedPlayerCount=>_runner.ActivePlayers.Count;
  public string CurrentMatchMode=>IsBotMatch?"FiveVsFiveBot":"FiveVsFive";public string Status;

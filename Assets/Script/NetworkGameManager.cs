@@ -36,7 +36,7 @@ public partial class NetworkGameManager : MonoBehaviour, INetworkRunnerCallbacks
         get
         {
             if (IsDeathMatch) return BattleMatchMode.DeathMatch;
-            if (IsRandomMatch) return BattleMatchMode.TwoVsTwo;
+            if (IsRandomMatch) return BattleMatchMode.ThreeVsThree;
             if (_runner != null && _runner.IsRunning)
                 foreach (PlayerData data in PlayerData.PerkPlayers)
                     if (data != null && data.Object != null && data.Object.IsValid && data.Runner == _runner && data.IsRoomOwner)
@@ -93,11 +93,11 @@ public partial class NetworkGameManager : MonoBehaviour, INetworkRunnerCallbacks
     [Header("Matchmaking UI (optional)")]
     [SerializeField] private TMP_Text matchmakingStatusText;
     [Header("Random match start")]
-    [Tooltip("모든 참가자의 RandomMatchUI에서 4명의 프로필을 1초 표시한 뒤 전투를 시작합니다. 끄면 데이터 준비 후 1초 뒤 시작하는 테스트 모드입니다.")]
+    [Tooltip("모든 참가자의 RandomMatchUI에서 6명(봇 포함)의 프로필을 1초 표시한 뒤 전투를 시작합니다. 끄면 데이터 준비 후 1초 뒤 시작하는 테스트 모드입니다.")]
     [SerializeField] private bool requireRandomMatchProfilePreview = true;
 
-    private const int RandomPlayerCount = 4;
-    private const string RandomLobbyName = "WitchFlight-Random-2v2-v1";
+    private const int RandomPlayerCount = 6;
+    private const string RandomLobbyName = "WitchFlight-Random-3v3-v1";
     private enum MatchRequest { CreateRoom, JoinRoom, Random, LegacyCodeMatch, Training, DeathMatch }
 
     [Header("Network Prefabs")]
@@ -145,6 +145,7 @@ public partial class NetworkGameManager : MonoBehaviour, INetworkRunnerCallbacks
             StartRoomGame();
         // Re-check after startup/scene loading completes as those callbacks can precede
         // loadout initialization. Random matchmaking and solo training auto-start.
+        TickRandomBotFill();
         if ((IsRandomMatch || IsTraining || IsDeathMatch) && IsRoomHost) CheckPlayerCount();
         RefreshRoomAdmission();
         TickDeathMatchMigration();
@@ -465,7 +466,7 @@ public partial class NetworkGameManager : MonoBehaviour, INetworkRunnerCallbacks
 
     private void RefreshRoomAdmission()
     {
-        if (IsTraining || !IsRoomHost || (!IsDeathMatch && (isGameStarting || IsBattleSceneLoaded)) || cancelRequested || stopInProgress) return;
+        if (IsTraining || !IsRoomHost || (!IsDeathMatch && (isGameStarting || IsBattleSceneLoaded)) || cancelRequested || stopInProgress || IsRandomBotFillLocked) return;
         bool open = ConnectedPlayerCount < RequiredPlayerCount;
         if (_runner.SessionInfo.IsOpen != open) _runner.SessionInfo.IsOpen = open;
     }
@@ -633,7 +634,7 @@ public partial class NetworkGameManager : MonoBehaviour, INetworkRunnerCallbacks
                 CustomLobbyName = randomMatch ? RandomLobbyName : null,
                 SessionProperties = randomMatch ? new Dictionary<string, SessionProperty>
                 {
-                    { "queue", "random-2v2" },
+                    { "queue", "random-3v3" },
                     { "players", RandomPlayerCount },
                     { "battle", battleSceneIndex }
                 } : null,
@@ -870,10 +871,12 @@ public partial class NetworkGameManager : MonoBehaviour, INetworkRunnerCallbacks
         if (IsTraining)
             SetMatchStatus("훈련장을 준비하는 중...");
         else if (IsRandomMatch)
-            SetMatchStatus(count >= RequiredPlayerCount
+            SetMatchStatus(count + RandomMatchBotCount >= RequiredPlayerCount
                 ? (requireRandomMatchProfilePreview
                     ? "매칭 완료! 팀 프로필 표시 및 1초 대기 중..."
                     : "매칭 완료! 참가자 데이터 준비 및 1초 대기 중...")
+                : IsRandomBotFillLocked ? $"대기 시간 초과 · 빈 자리를 봇으로 채우는 중 ({count + RandomMatchBotCount}/{RequiredPlayerCount})"
+                : RandomBotFillRemainingSeconds >= 0f ? $"랜덤 상대 대기 중 ({count}/{RequiredPlayerCount}) · {Mathf.CeilToInt(RandomBotFillRemainingSeconds)}초 후 봇으로 채움"
                 : $"랜덤 상대 대기 중 ({count}/{RequiredPlayerCount})");
         else if (IsRaidMode)
             SetMatchStatus(CanStartRoomGame ? $"거대 먀오녀 토벌 준비 완료 · 현재 {count}명으로 시작할 수 있습니다." : $"거대 먀오녀 토벌 · 참가자 정보 준비 중 ({count}/4)");
@@ -917,6 +920,7 @@ public partial class NetworkGameManager : MonoBehaviour, INetworkRunnerCallbacks
         { runner.Disconnect(player); return; }
         if (playerDatas.ContainsKey(player) || assignedTeamIndexes.ContainsKey(player))
             return;
+        if (RejectJoinAfterRandomBotFill(runner, player)) return;
 
         // Spawned()가 비동기로 실행되므로, PlayerData를 등록하기 전에 진영을 예약한다.
         assignedTeamIndexes[player] = IsDeathMatch ? NextDeathMatchTeam() : NextTeamIndex();
@@ -974,7 +978,7 @@ public partial class NetworkGameManager : MonoBehaviour, INetworkRunnerCallbacks
             nextMigrationSnapshot = 0f;
         }
         data.camp = teamIndex == 1 ? Camp.A : Camp.B;
-        if (data.IsRoomOwner) data.SetRoomMatchMode(IsDeathMatch ? BattleMatchMode.DeathMatch : IsRandomMatch ? BattleMatchMode.TwoVsTwo : roomMatchMode);
+        if (data.IsRoomOwner) data.SetRoomMatchMode(IsDeathMatch ? BattleMatchMode.DeathMatch : IsRandomMatch ? BattleMatchMode.ThreeVsThree : roomMatchMode);
     }
 
     private int NextTeamIndex()
@@ -1057,11 +1061,11 @@ public partial class NetworkGameManager : MonoBehaviour, INetworkRunnerCallbacks
 
     private bool AreRandomProfilesPresented()
     {
-        // Every peer must display EVERY other participant, including its teammate.
+        // Every peer must display EVERY other participant, including its teammates and fill bots.
         foreach (PlayerRef playerRef in _runner.ActivePlayers)
         {
             if (!playerDatas.TryGetValue(playerRef, out PlayerData data) || data == null) return false;
-            foreach (PlayerRef opponentRef in _runner.ActivePlayers)
+            foreach (PlayerRef opponentRef in BattleParticipants.Refs(_runner))
             {
                 if (opponentRef == playerRef) continue;
                 if (!playerDatas.TryGetValue(opponentRef, out PlayerData opponent) || opponent == null ||

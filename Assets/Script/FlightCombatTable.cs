@@ -9,6 +9,13 @@ public sealed class FlightCombatTable : ScriptableObject
     [Min(.01f)] public float instantScopeZoomSeconds = .15f;
     [Min(0f)] public float instantScopeReturnSeconds = .04f;
     [Range(0f, 1f)] public float instantScopeDarkness = .82f;
+    [Tooltip("설정 화면 '줌 감도'의 기본값입니다. 기본 감도 대비 퍼센트이며 100이면 줌 중에도 기본 감도와 같습니다.")]
+    [Range(1f, 100f)] public float instantScopeDefaultZoomSensitivity = 15f;
+    [Header("마우스 감도 곡선 (설정값 0~100, 50 = 1배)")]
+    [Tooltip("설정 감도 0일 때의 배율입니다. 0~50 구간은 이 값에서 1배까지 일정 비율로 커집니다. 작을수록 낮은 감도를 더 느리게 만들 수 있습니다.")]
+    [Range(.01f, 1f)] public float sensitivityMinMultiplier = .1f;
+    [Tooltip("설정 감도 100일 때의 배율입니다. 50~100 구간은 1배에서 이 값까지 일정 비율로 커집니다. 클수록 높은 감도가 더 빨라집니다.")]
+    [Range(1f, 20f)] public float sensitivityMaxMultiplier = 5f;
     [Header("Instant magic animation")]
     [Tooltip("즉발(록온/아군 대상 지정/지속 시전/평타 제외) 마법의 팔 뻗기 속도. 2이면 준비 동작과 발사 대기가 절반입니다. 마법 자체 castSeconds는 유지합니다.")]
     [Min(.1f)] public float instantMagicRaiseSpeed = 2f;

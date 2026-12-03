@@ -89,8 +89,13 @@ public sealed class MatchBotSettings : ScriptableObject
     [Range(0f, 1f)] public float pressuredDoubleSupportChance = .4f;
     [Header("패링 반응 / 입력 타이밍 (호스트에서 1회 추첨)")]
     public bool useParry = true;
-    [Range(0f,1f)] public float parryGoodTimingChance = .5f;
-    [Tooltip("실제 패링 결과에 따른 확률 보정 강도. 0이면 독립 시행, 0.2이면 성공/실패마다 기본 확률 50% 기준 10%p 보정합니다.")]
+    [Tooltip("패링 기본 성공(좋은 타이밍) 확률입니다. 보정은 이 값을 기준으로 움직입니다.")]
+    [Range(0f,1f)] public float parryGoodTimingChance = .3f;
+    [Tooltip("보정이 쌓여도 패링 확률이 이 값보다 낮아지지 않습니다.")]
+    [Range(0f,1f)] public float parryMinChance = .1f;
+    [Tooltip("보정이 쌓여도 패링 확률이 이 값보다 높아지지 않습니다.")]
+    [Range(0f,1f)] public float parryMaxChance = .5f;
+    [Tooltip("실제 패링 결과에 따른 확률 보정 강도. 0이면 독립 시행. 성공하면 기본 확률×이 값만큼 내려가고, 실패하면 (1-기본 확률)×이 값만큼 올라갑니다.")]
     [Range(0f,1f)] public float parryOutcomeCorrection = .2f;
     [Tooltip("실패 추첨 중 패링을 아예 시도하지 않는 비율. 나머지는 빠름/늦음으로 나뉩니다.")]
     [Range(0f,1f)] public float parrySkipShareOfMistakes = 1f / 3f;

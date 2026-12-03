@@ -5,8 +5,11 @@ Pass { HLSLPROGRAM
 #pragma vertex vert
 #pragma fragment frag
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+// SRP Batcher: every per-material value (including the hole arrays set with Material.SetVectorArray) lives in UnityPerMaterial.
+CBUFFER_START(UnityPerMaterial)
 float4 _Color,_Shade;
 float4 _HolesA[16],_HolesB[16];
+CBUFFER_END
 struct A {float3 positionOS:POSITION;float2 uv:TEXCOORD0;};
 struct V {float4 pos:SV_POSITION;float2 uv:TEXCOORD0;float3 world:TEXCOORD1;float3 center:TEXCOORD2;float radius:TEXCOORD3;};
 V vert(A v){V o;float3 center=TransformObjectToWorld(float3(0,0,0));float radius=length(unity_ObjectToWorld._m00_m10_m20);float3 right=UNITY_MATRIX_I_V._m00_m10_m20;float3 up=UNITY_MATRIX_I_V._m01_m11_m21;float height=length(unity_ObjectToWorld._m01_m11_m21);o.world=center+right*v.positionOS.x*radius+up*v.positionOS.y*height;o.pos=TransformWorldToHClip(o.world);o.uv=v.uv;o.center=center;o.radius=radius*.5;return o;}

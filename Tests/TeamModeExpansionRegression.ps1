@@ -68,6 +68,7 @@ public class NetworkGameManager {
  public int ConnectedPlayerCount=>_runner.ActivePlayers.Count;
  public int RequiredPlayerCount=>BattleMatchRules.PlayerCount(CurrentMatchMode);
  public bool IsBotMatch=>!IsTraining&&BattleMatchRules.HasBots(CurrentMatchMode);public object playerDataPrefab;
+ public void ApplyRandomMatchBotIdentity(PlayerData bot){}
  public Dictionary<PlayerRef,PlayerData> playerDatas=new(); public Dictionary<PlayerRef,int> assignedTeamIndexes=new();
  public PlayerData GetPlayerData(PlayerRef who)=>playerDatas.TryGetValue(who,out var d)?d:null;
  public void SetMatchStatus(string value){} public void UpdateWaitingStatus(){}

@@ -13,7 +13,7 @@ using UnityEngine.InputSystem.UI;
 // Keep this controller on the always-active NetworkGameManager, outside Matching Panel.
 [DisallowMultipleComponent]
 [DefaultExecutionOrder(150)]
-public sealed class RandomMatchUI : MonoBehaviour
+public sealed partial class RandomMatchUI : MonoBehaviour
 {
     [Header("Custom UI (empty fields get a generated fallback)")]
     [Tooltip("랜덤 매칭 중에만 표시할 패널. NetworkGameManager 자신이나 그 부모는 넣지 마세요.")]
@@ -53,7 +53,7 @@ public sealed class RandomMatchUI : MonoBehaviour
     private string previewRosterKey;
     private float previewStartedAt = -1f;
     private bool previewConfirmed;
-    private readonly GameObject[] participantCards = new GameObject[4];
+    private readonly GameObject[] participantCards = new GameObject[RandomCardCount];
     private readonly List<GameObject> activatedParents = new();
     private static readonly Color Teal = new Color(0.22f, 0.86f, 0.83f);
 
@@ -106,7 +106,7 @@ public sealed class RandomMatchUI : MonoBehaviour
             RefreshSnapshot();
         }
 
-        bool ready = IsCurrentParticipant(localData) && manager.ConnectedPlayerCount == manager.RequiredPlayerCount &&
+        bool ready = IsCurrentParticipant(localData) && IsRosterComplete() &&
             BattleMatchRules.IsFullBalanced(participants, manager.RequiredPlayerCount);
         foreach (PlayerData data in participants) ready &= IsCurrentParticipant(data);
         bool cancelling = manager.IsCancellingMatch;
@@ -118,12 +118,17 @@ public sealed class RandomMatchUI : MonoBehaviour
             SetText(localNameText, IsCurrentParticipant(localData) && localData.IsLoadoutInitialized
                 ? localData.playerName.ToString() : DataConfig.playerName);
             ShowParticipant(teammateData, teammateProfileImage, teammateNameText, "팀원을 기다리는 중");
+            ShowParticipant(secondTeammateData, secondTeammateProfileImage, secondTeammateNameText, "팀원을 기다리는 중");
             ShowParticipant(opponentData, opponentProfileImage, opponentNameText, "상대를 기다리는 중");
             ShowParticipant(secondOpponentData, secondOpponentProfileImage, secondOpponentNameText, "상대를 기다리는 중");
+            ShowParticipant(thirdOpponentData, thirdOpponentProfileImage, thirdOpponentNameText, "상대를 기다리는 중");
             Show(participantCards[0], true);
+            // Card order: local, teammate, second teammate, opponent, second opponent, third opponent.
             Show(participantCards[1], IsCurrentParticipant(teammateData) && teammateData.IsLoadoutInitialized);
-            Show(participantCards[2], IsCurrentParticipant(opponentData) && opponentData.IsLoadoutInitialized);
-            Show(participantCards[3], IsCurrentParticipant(secondOpponentData) && secondOpponentData.IsLoadoutInitialized);
+            Show(participantCards[2], IsCurrentParticipant(secondTeammateData) && secondTeammateData.IsLoadoutInitialized);
+            Show(participantCards[3], IsCurrentParticipant(opponentData) && opponentData.IsLoadoutInitialized);
+            Show(participantCards[4], IsCurrentParticipant(secondOpponentData) && secondOpponentData.IsLoadoutInitialized);
+            Show(participantCards[5], IsCurrentParticipant(thirdOpponentData) && thirdOpponentData.IsLoadoutInitialized);
         }
         SetText(statusText, cancelling ? "매칭 취소 중..." : ready || manager.IsBattleTransitioning ? "매칭 완료!" : "매칭중");
         Show(loadingObject, !ready && !manager.IsBattleTransitioning);
@@ -137,6 +142,7 @@ public sealed class RandomMatchUI : MonoBehaviour
     {
         if (data == null || manager.Runner == null || !manager.Runner.IsRunning ||
             data.Object == null || !data.Object.IsValid || data.Runner != manager.Runner) return false;
+        if (data.IsMatchBot) return IsCurrentBotParticipant(data);
         foreach (PlayerRef player in manager.Runner.ActivePlayers)
             if (player == data.ParticipantRef) return true;
         return false;
@@ -146,6 +152,7 @@ public sealed class RandomMatchUI : MonoBehaviour
     {
         snapshotRunner = manager.Runner;
         localData = opponentData = teammateData = secondOpponentData = null;
+        secondTeammateData = thirdOpponentData = null;
         BattleMatchRules.CollectRoster(snapshotRunner, participants);
         foreach (PlayerData data in participants)
             if (data.Object.HasInputAuthority) localData = data;
@@ -153,9 +160,14 @@ public sealed class RandomMatchUI : MonoBehaviour
         foreach (PlayerData data in participants)
         {
             if (data == localData) continue;
-            if (data.teamIndex == localData.teamIndex) teammateData = data;
+            if (data.teamIndex == localData.teamIndex)
+            {
+                if (teammateData == null) teammateData = data;
+                else secondTeammateData = data;
+            }
             else if (opponentData == null) opponentData = data;
-            else secondOpponentData = data;
+            else if (secondOpponentData == null) secondOpponentData = data;
+            else thirdOpponentData = data;
         }
     }
 
@@ -179,8 +191,11 @@ public sealed class RandomMatchUI : MonoBehaviour
         if (!ready || !IsPortraitVisible(localProfileImage, ResolveProfile(localData.playerprofile)) ||
             !IsPortraitVisible(opponentProfileImage, ResolveProfile(opponentData.playerprofile)) ||
             !IsCurrentParticipant(teammateData) || !IsCurrentParticipant(secondOpponentData) ||
+            !IsCurrentParticipant(secondTeammateData) || !IsCurrentParticipant(thirdOpponentData) ||
             !IsPortraitVisible(teammateProfileImage, ResolveProfile(teammateData.playerprofile)) ||
-            !IsPortraitVisible(secondOpponentProfileImage, ResolveProfile(secondOpponentData.playerprofile)))
+            !IsPortraitVisible(secondOpponentProfileImage, ResolveProfile(secondOpponentData.playerprofile)) ||
+            !IsPortraitVisible(secondTeammateProfileImage, ResolveProfile(secondTeammateData.playerprofile)) ||
+            !IsPortraitVisible(thirdOpponentProfileImage, ResolveProfile(thirdOpponentData.playerprofile)))
         {
             ResetPreview();
             return;
@@ -238,6 +253,7 @@ public sealed class RandomMatchUI : MonoBehaviour
         if (generatedInput != null) Show(generatedInput, false);
         showing = false;
         localData = opponentData = teammateData = secondOpponentData = null;
+        secondTeammateData = thirdOpponentData = null;
         participants.Clear();
         snapshotRunner = null;
     }
@@ -287,7 +303,7 @@ public sealed class RandomMatchUI : MonoBehaviour
                 while (multi != null && multi.name != "MultiUI" && multi.name != "Multi") multi = multi.parent;
                 if (multi == null) continue;
                 int count = MatchingCards(candidate).Count;
-                if (count < 4) continue; // Old two-card copies must not override the 2v2 panel.
+                if (count < 4) continue; // Old two-card copies must not override the random panel (expanded to 6 at bind).
                 int score = (multi.name == "MultiUI" ? 10 : 0) + (multi.gameObject.activeInHierarchy ? 1 : 0);
                 if (score > bestScore) { best = candidate; bestScore = score; }
             }
@@ -302,19 +318,25 @@ public sealed class RandomMatchUI : MonoBehaviour
         Transform panel = matchingPanel.transform;
         var cards = MatchingCards(panel);
         if (cards.Count < 4) return; // Manually assigned layouts still use the existing Inspector fields.
+        EnsureRandomCardCount(panel, cards);
+        if (cards.Count < RandomCardCount) return;
         // Old waiting-room bridges on this panel would overwrite the matchmaking roster.
         foreach (linkuserinfo bridge in panel.GetComponentsInChildren<linkuserinfo>(true)) bridge.enabled = false;
         Transform dialog = panel.Find("DIalogText") ?? panel.Find("DialogText");
         if (dialog != null) statusText = dialog.GetComponent<TMP_Text>();
-        for (int i = 0; i < 4; i++) participantCards[i] = cards[i].gameObject;
+        for (int i = 0; i < RandomCardCount; i++) participantCards[i] = cards[i].gameObject;
         localProfileImage = cards[0].Find("Profile").GetComponent<Image>();
         teammateProfileImage = cards[1].Find("Profile").GetComponent<Image>();
-        opponentProfileImage = cards[2].Find("Profile").GetComponent<Image>();
-        secondOpponentProfileImage = cards[3].Find("Profile").GetComponent<Image>();
+        secondTeammateProfileImage = cards[2].Find("Profile").GetComponent<Image>();
+        opponentProfileImage = cards[3].Find("Profile").GetComponent<Image>();
+        secondOpponentProfileImage = cards[4].Find("Profile").GetComponent<Image>();
+        thirdOpponentProfileImage = cards[5].Find("Profile").GetComponent<Image>();
         localNameText = cards[0].Find("Text").GetComponent<TMP_Text>();
         teammateNameText = cards[1].Find("Text").GetComponent<TMP_Text>();
-        opponentNameText = cards[2].Find("Text").GetComponent<TMP_Text>();
-        secondOpponentNameText = cards[3].Find("Text").GetComponent<TMP_Text>();
+        secondTeammateNameText = cards[2].Find("Text").GetComponent<TMP_Text>();
+        opponentNameText = cards[3].Find("Text").GetComponent<TMP_Text>();
+        secondOpponentNameText = cards[4].Find("Text").GetComponent<TMP_Text>();
+        thirdOpponentNameText = cards[5].Find("Text").GetComponent<TMP_Text>();
         foreach (Transform card in cards) card.Find("Text").GetComponent<TMP_Text>().richText = false;
         Transform loading = panel.Find("LoadingImage");
         if (loading != null) loadingObject = loading.gameObject;
@@ -361,6 +383,7 @@ public sealed class RandomMatchUI : MonoBehaviour
     {
         ValidatePanel();
         BindAuthoredPanel();
+        EnsureInspectorBoundThreeVsThreeCards();
         if (matchingPanel == null)
         {
             if (generatedCanvas == null)
@@ -382,19 +405,23 @@ public sealed class RandomMatchUI : MonoBehaviour
             panel.rectTransform.anchorMin = Vector2.zero;
             panel.rectTransform.anchorMax = Vector2.one;
             matchingPanel = panel.gameObject;
-            NewText("Heading", panel.transform, new Vector2(0, 325), new Vector2(800, 70), "2 vs 2 RANDOM MATCH", 30, Teal);
+            NewText("Heading", panel.transform, new Vector2(0, 325), new Vector2(800, 70), "3 vs 3 RANDOM MATCH", 30, Teal);
             NewText("Versus", panel.transform, Vector2.zero, new Vector2(160, 90), "VS", 48, Teal);
         }
         Transform parent = matchingPanel.transform;
         if (statusText == null) statusText = NewText("Status", parent, new Vector2(0, 225), new Vector2(900, 80), "매칭중", 48, Color.white);
-        if (localProfileImage == null) localProfileImage = NewImage("My Profile", parent, new Vector2(-520, 0), new Vector2(190, 190), Color.white);
-        if (opponentProfileImage == null) opponentProfileImage = NewImage("Opponent Profile", parent, new Vector2(270, 0), new Vector2(190, 190), Color.white);
-        if (localNameText == null) localNameText = NewText("My Name", parent, new Vector2(-520, -135), new Vector2(240, 65), "", 24, Teal);
-        if (opponentNameText == null) opponentNameText = NewText("Opponent Name", parent, new Vector2(270, -135), new Vector2(240, 65), "", 24, Color.white);
-        if (teammateProfileImage == null) teammateProfileImage = NewImage("Teammate Profile", parent, new Vector2(-270, 0), new Vector2(190, 190), Color.white);
-        if (secondOpponentProfileImage == null) secondOpponentProfileImage = NewImage("Second Opponent Profile", parent, new Vector2(520, 0), new Vector2(190, 190), Color.white);
-        if (teammateNameText == null) teammateNameText = NewText("Teammate Name", parent, new Vector2(-270, -135), new Vector2(240,65), "", 24, Teal);
-        if (secondOpponentNameText == null) secondOpponentNameText = NewText("Second Opponent Name", parent, new Vector2(520, -135), new Vector2(240,65), "", 24, Color.white);
+        if (localProfileImage == null) localProfileImage = NewImage("My Profile", parent, new Vector2(-760, 0), new Vector2(190, 190), Color.white);
+        if (opponentProfileImage == null) opponentProfileImage = NewImage("Opponent Profile", parent, new Vector2(300, 0), new Vector2(190, 190), Color.white);
+        if (localNameText == null) localNameText = NewText("My Name", parent, new Vector2(-760, -135), new Vector2(220, 65), "", 24, Teal);
+        if (opponentNameText == null) opponentNameText = NewText("Opponent Name", parent, new Vector2(300, -135), new Vector2(220, 65), "", 24, Color.white);
+        if (teammateProfileImage == null) teammateProfileImage = NewImage("Teammate Profile", parent, new Vector2(-530, 0), new Vector2(190, 190), Color.white);
+        if (secondOpponentProfileImage == null) secondOpponentProfileImage = NewImage("Second Opponent Profile", parent, new Vector2(530, 0), new Vector2(190, 190), Color.white);
+        if (teammateNameText == null) teammateNameText = NewText("Teammate Name", parent, new Vector2(-530, -135), new Vector2(220,65), "", 24, Teal);
+        if (secondOpponentNameText == null) secondOpponentNameText = NewText("Second Opponent Name", parent, new Vector2(530, -135), new Vector2(220,65), "", 24, Color.white);
+        if (secondTeammateProfileImage == null) secondTeammateProfileImage = NewImage("Second Teammate Profile", parent, new Vector2(-300, 0), new Vector2(190, 190), Color.white);
+        if (thirdOpponentProfileImage == null) thirdOpponentProfileImage = NewImage("Third Opponent Profile", parent, new Vector2(760, 0), new Vector2(190, 190), Color.white);
+        if (secondTeammateNameText == null) secondTeammateNameText = NewText("Second Teammate Name", parent, new Vector2(-300, -135), new Vector2(220,65), "", 24, Teal);
+        if (thirdOpponentNameText == null) thirdOpponentNameText = NewText("Third Opponent Name", parent, new Vector2(760, -135), new Vector2(220,65), "", 24, Color.white);
         if (cancelButton == null)
         {
             Image background = NewImage("Cancel Match", parent, new Vector2(0, -350), new Vector2(300, 75), Teal);

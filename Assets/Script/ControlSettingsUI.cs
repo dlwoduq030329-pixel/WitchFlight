@@ -6,7 +6,7 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 [DisallowMultipleComponent]
-public sealed class ControlSettingsUI : MonoBehaviour
+public sealed partial class ControlSettingsUI : MonoBehaviour
 {
     [Serializable]
     public class BindingRow
@@ -65,20 +65,22 @@ public sealed class ControlSettingsUI : MonoBehaviour
         if (sensitivitySlider != null)
         {
             // Keep the authored normalized slider and its existing percent text listener compatible.
-            sensitivitySlider.minValue = .01f;
+            sensitivitySlider.minValue = 0f;
             sensitivitySlider.maxValue = 1f;
             sensitivitySlider.wholeNumbers = false;
             sensitivitySlider.navigation = new Navigation { mode = Navigation.Mode.None };
             sensitivitySlider.onValueChanged.AddListener(ChangeSensitivity);
         }
+        BindZoomSensitivity();
     }
 
-    private void OnEnable() { ControlSettings.Changed += Refresh; Refresh(); }
+    private void OnEnable() { ControlSettings.Changed += Refresh; Refresh(); AlignResetButtonToKeyboardHeader(); }
     private void OnDisable() { ControlSettings.Changed -= Refresh; CancelRebind(); }
     private void OnDestroy()
     {
         if (resetButton != null) resetButton.onClick.RemoveListener(ResetControls);
         if (sensitivitySlider != null) sensitivitySlider.onValueChanged.RemoveListener(ChangeSensitivity);
+        if (zoomSensitivitySlider != null) zoomSensitivitySlider.onValueChanged.RemoveListener(ChangeZoomSensitivity);
         if (bindings == null) return;
         foreach (BindingRow row in bindings)
             if (row?.button != null && row.listener != null) row.button.onClick.RemoveListener(row.listener);
@@ -89,6 +91,7 @@ public sealed class ControlSettingsUI : MonoBehaviour
     {
         if (sensitivitySlider != null) sensitivitySlider.SetValueWithoutNotify(ControlSettings.Sensitivity / 100f);
         if (sensitivityText != null) sensitivityText.text = Mathf.RoundToInt(ControlSettings.Sensitivity).ToString();
+        RefreshZoomSensitivity();
         if (bindings == null) return;
         foreach (BindingRow row in bindings)
             if (row?.keyText != null && row != waiting) row.keyText.text = ControlSettings.KeyLabel(ControlSettings.GetKey(row.action));
@@ -111,6 +114,7 @@ public sealed class ControlSettingsUI : MonoBehaviour
         if (resetButton != null) resetButton.interactable = value;
         if (bindings != null) foreach (BindingRow row in bindings) if (row?.button != null) row.button.interactable = value;
         if (sensitivitySlider != null) sensitivitySlider.interactable = value;
+        if (zoomSensitivitySlider != null) zoomSensitivitySlider.interactable = value;
     }
 
     public void CancelRebind()

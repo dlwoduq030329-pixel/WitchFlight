@@ -9,6 +9,7 @@ public sealed class LobbyEscapeMenu : MonoBehaviour
 {
     public static bool IsOpen { get; private set; }
     private GameObject menu, settings;
+    private readonly System.Collections.Generic.List<GameObject> exitPopups = new System.Collections.Generic.List<GameObject>();
     private DOTweenAnimation[] entrance = System.Array.Empty<DOTweenAnimation>();
     private bool needsBind = true, menuWasVisible;
     private CursorLockMode savedLock;
@@ -38,6 +39,7 @@ public sealed class LobbyEscapeMenu : MonoBehaviour
     {
         needsBind = false;
         menu = settings = null;
+        exitPopups.Clear();
         entrance = System.Array.Empty<DOTweenAnimation>();
         for (int i = 0; i < SceneManager.sceneCount; i++)
         {
@@ -56,6 +58,16 @@ public sealed class LobbyEscapeMenu : MonoBehaviour
         }
         if (menu == null) return;
         EnsureIndependentCanvas();
+        // The quit confirmation opened from this menu must draw and click above it: it lives on a camera-space
+        // canvas, which an overlay canvas always covers, so it moves next to the menu (like SettingUI).
+        foreach (var button in menu.GetComponentsInChildren<Button>(true))
+            for (int i = 0; i < button.onClick.GetPersistentEventCount(); i++)
+                if (button.onClick.GetPersistentTarget(i) is GameObject popup && popup.name == "PopupUI_GameExit" &&
+                    !exitPopups.Contains(popup))
+                {
+                    if (popup.transform.parent != menu.transform.parent) popup.transform.SetParent(menu.transform.parent, false);
+                    exitPopups.Add(popup);
+                }
         var background = menu.transform.Find("Background");
         if (background != null) entrance = background.GetComponents<DOTweenAnimation>();
         foreach (var animation in entrance)
@@ -69,6 +81,17 @@ public sealed class LobbyEscapeMenu : MonoBehaviour
         canvas.overrideSorting = true;
         canvas.sortingOrder = 300;
         if (menu.GetComponent<GraphicRaycaster>() == null) menu.AddComponent<GraphicRaycaster>();
+    }
+    // A nested Canvas drops overrideSorting while its GameObject is inactive, so apply it while the popup is shown.
+    private static void RaiseAboveMenu(GameObject popup)
+    {
+        if (popup == null || !popup.activeInHierarchy) return;
+        var canvas = popup.GetComponent<Canvas>();
+        if (canvas != null && canvas.overrideSorting && canvas.sortingOrder == 302) return;
+        if (canvas == null) canvas = popup.AddComponent<Canvas>();
+        canvas.overrideSorting = true;
+        canvas.sortingOrder = 302;
+        if (popup.GetComponent<GraphicRaycaster>() == null) popup.AddComponent<GraphicRaycaster>();
     }
     private void EnsureIndependentCanvas()
     {
@@ -127,7 +150,10 @@ public sealed class LobbyEscapeMenu : MonoBehaviour
         if (NetworkGameManager.Instance != null && NetworkGameManager.Instance.IsBattleSceneLoaded)
         { IsOpen = false; return; }
         if (menu == null) return;
-        if (Input.GetKeyDown(KeyCode.Escape) && !MainRoomChatUI.BlocksLobbyInput)
+        foreach (var popup in exitPopups) RaiseAboveMenu(popup);
+        // Before login the ESC menu (settings) must not open. Scenes without a LoginManager keep the old behaviour.
+        bool loginBlocks = LoginManager.Instance != null && !LoginManager.Instance.IsLoggedIn;
+        if (Input.GetKeyDown(KeyCode.Escape) && !MainRoomChatUI.BlocksLobbyInput && !loginBlocks)
         {
             if (settings != null && settings.activeInHierarchy)
             { settings.SetActive(false); menu.SetActive(true); }

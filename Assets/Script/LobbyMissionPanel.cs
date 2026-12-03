@@ -5,7 +5,7 @@ using UnityEngine.UI;
 using TMPro;
 using UnityEngine;
 
-public sealed class LobbyMissionPanel : MonoBehaviour
+public sealed partial class LobbyMissionPanel : MonoBehaviour
 {
     [SerializeField] private Transform dayContent, weekContent;
     [SerializeField] private GameObject dayTemplate, weekTemplate;

@@ -57,10 +57,11 @@ public class PlayerEquipment : MonoBehaviour
     public bool SupportsIndependentBroomMount(GameObject item)
     {
         if (item == null || broomPrefabs == null) return false;
-        // Robot and cleaner have separate riding/hose rigs.
+        // Robot has its own riding rig. The cleaner is ridden like a broom (its hose/canister motion stays separate).
         for (int i = (int)BroomType.Slow; i <= (int)BroomType.Speed && i < broomPrefabs.Length; i++)
             if (broomPrefabs[i] == item) return true;
-        return false;
+        int cleaner = (int)BroomType.Cleaner;
+        return cleaner < broomPrefabs.Length && broomPrefabs[cleaner] == item;
     }
 
     public int BroomPoseIndex(GameObject item) => broomPrefabs == null ? -1 : System.Array.IndexOf(broomPrefabs, item);

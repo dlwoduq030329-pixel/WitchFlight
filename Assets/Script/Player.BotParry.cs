@@ -14,8 +14,15 @@ public partial class Player
     private bool botParryAwaitingOutcome;
     private float botParryProbabilityOffset;
     private int botParryPendingTrial, botParryActiveTrial;
-    private float BotParryCurrentProbability => Mathf.Clamp01
-        (MatchBotSettings.Default.parryGoodTimingChance + botParryProbabilityOffset);
+    private float BotParryCurrentProbability => ClampBotParryChance(MatchBotSettings.Default,
+        MatchBotSettings.Default.parryGoodTimingChance + botParryProbabilityOffset);
+    // Inspector min/max cap the adaptive probability (base chance is kept inside the range).
+    private static float ClampBotParryChance(MatchBotSettings settings, float chance)
+    {
+        float min = Mathf.Clamp01(Mathf.Min(settings.parryMinChance, settings.parryMaxChance));
+        float max = Mathf.Clamp01(Mathf.Max(settings.parryMinChance, settings.parryMaxChance));
+        return Mathf.Clamp(chance, min, max);
+    }
     private void CancelBotParryTelemetry(string reason)
     {
         if (botParryPendingTrial == 0 && botParryActiveTrial == 0) return;
@@ -36,10 +43,10 @@ public partial class Player
     private void AdjustBotParryProbability(bool success)
     {
         var settings = MatchBotSettings.Default;
-        float baseline = Mathf.Clamp01(settings.parryGoodTimingChance); // baseline == settings.parryGood == 0.5f
-        botParryProbabilityOffset = Mathf.Clamp(botParryProbabilityOffset +
-            (baseline - (success ? 1f : 0f)) * settings.parryOutcomeCorrection, -baseline, 1f - baseline);
-        // settings.parryOutcomeCorrection == 0.2f
+        float baseline = ClampBotParryChance(settings, settings.parryGoodTimingChance);
+        // Keep the offset inside the min/max cap so a long streak cannot bank extra probability.
+        botParryProbabilityOffset = ClampBotParryChance(settings, baseline + botParryProbabilityOffset +
+            (baseline - (success ? 1f : 0f)) * settings.parryOutcomeCorrection) - baseline;
     }
 
     private void UpdateBotParry(ref NetworkInputData input)

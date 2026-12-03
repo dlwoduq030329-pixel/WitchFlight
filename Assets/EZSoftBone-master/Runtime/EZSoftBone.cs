@@ -348,14 +348,26 @@ namespace EZhex1991.EZSoftBone
         }
         private void OnEnable()
         {
+            m_GatePaused = false;
             SetRestState();
         }
+
+        // WitchFlight: optional project hook. Returning false pauses simulation for this frame
+        // (used for characters no camera can see). Resuming repeats the OnDisable+OnEnable reset.
+        public static System.Func<EZSoftBone, bool> SimulationGate;
+        private bool m_GatePaused;
+        private bool m_SimulateThisFrame = true;
+
         private void Update()
         {
+            m_SimulateThisFrame = SimulationGate == null || SimulationGate(this);
+            if (!m_SimulateThisFrame) { m_GatePaused = true; return; }
             RevertTransforms(startDepth);
+            if (m_GatePaused) { m_GatePaused = false; SetRestState(); }
         }
         private void LateUpdate()
         {
+            if (!m_SimulateThisFrame) return;
             switch (deltaTimeMode)
             {
                 case DeltaTimeMode.DeltaTime:

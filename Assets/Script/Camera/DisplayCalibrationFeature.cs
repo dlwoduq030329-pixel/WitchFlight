@@ -30,7 +30,7 @@ public sealed class DisplayCalibrationFeature : ScriptableRendererFeature
         private RTHandle temporary;
         private sealed class Data { public TextureHandle source; public Material material; public Vector4 values; }
         public void Setup(Material m) { material=m; requiresIntermediateTexture=true; }
-        private static Vector4 Values => new Vector4(DisplayCalibration.Brightness,DisplayCalibration.Saturation,0,0);
+        private static Vector4 Values => new Vector4(DisplayCalibration.Brightness,DisplayCalibration.Saturation,DisplayCalibration.Contrast,0);
         public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
         {
             var resources=frame.Get<UniversalResourceData>();

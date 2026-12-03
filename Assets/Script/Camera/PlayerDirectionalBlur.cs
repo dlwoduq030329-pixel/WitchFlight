@@ -28,11 +28,15 @@ internal sealed class PlayerDirectionalBlur : IDisposable
         public MeshFilter filter;
         public SkinnedMeshRenderer skin;
         public Material[] originals, masks;
+        public MaskLayout[] layouts;
         public Mesh Mesh => skin != null ? skin.sharedMesh : filter != null ? filter.sharedMesh : null;
     }
     private readonly List<Renderer> found = new();
     private readonly List<Material> materials = new();
     private readonly List<Source> sources = new();
+    private readonly List<Source> previousSources = new();
+    private readonly List<Material> maskPool = new();
+    private Material maskDefaults;
     private readonly MaterialPropertyBlock properties = new();
     private Component owner;
     private Shader shader;
@@ -180,19 +184,57 @@ internal sealed class PlayerDirectionalBlur : IDisposable
             index++;
         }
         if (!changed && index == sources.Count) return;
-        ReleaseSources();
+        // Outline toggles and death fades swap material arrays often. Rebuild only renderers whose
+        // materials changed, and recycle their masks instead of creating new Material objects.
+        previousSources.Clear(); previousSources.AddRange(sources); sources.Clear();
         if (shader == null) shader = Resources.Load<Shader>("PlayerMotionMask");
         foreach (Renderer renderer in found)
         {
             if (!IsModelRenderer(renderer)) continue;
+            renderer.GetSharedMaterials(materials);
+            Source unchanged = TakeUnchangedSource(renderer);
+            if (unchanged != null) { sources.Add(unchanged); continue; }
             var source = new Source { renderer = renderer, skin = renderer as SkinnedMeshRenderer,
-                filter = renderer.GetComponent<MeshFilter>(), originals = renderer.sharedMaterials };
+                filter = renderer.GetComponent<MeshFilter>(), originals = materials.ToArray() };
             source.masks = new Material[source.originals.Length];
             for (int i = 0; i < source.originals.Length; i++)
                 if (shader != null && source.originals[i] != null)
-                    source.masks[i] = new Material(shader) { name = "Player motion mask (runtime)", hideFlags = HideFlags.HideAndDontSave };
+                    source.masks[i] = RentMask();
             sources.Add(source);
         }
+        foreach (Source stale in previousSources)
+            foreach (Material mask in stale.masks)
+                if (mask != null) maskPool.Add(mask);
+        previousSources.Clear();
+    }
+
+    private Source TakeUnchangedSource(Renderer renderer)
+    {
+        for (int s = 0; s < previousSources.Count; s++)
+        {
+            Source candidate = previousSources[s];
+            if (candidate.renderer != renderer || candidate.originals.Length != materials.Count) continue;
+            bool same = true;
+            for (int i = 0; i < materials.Count && same; i++) same = candidate.originals[i] == materials[i];
+            if (!same) continue;
+            previousSources.RemoveAt(s);
+            return candidate;
+        }
+        return null;
+    }
+
+    private Material RentMask()
+    {
+        if (maskDefaults == null)
+            maskDefaults = new Material(shader) { name = "Player motion mask defaults", hideFlags = HideFlags.HideAndDontSave };
+        int last = maskPool.Count - 1;
+        if (last < 0)
+            return new Material(shader) { name = "Player motion mask (runtime)", hideFlags = HideFlags.HideAndDontSave };
+        Material mask = maskPool[last];
+        maskPool.RemoveAt(last);
+        // DrawMask writes only the properties the new original has; clear values left by the previous one.
+        mask.CopyPropertiesFromMaterial(maskDefaults);
+        return mask;
     }
 
     private static bool IsModelRenderer(Renderer renderer) => renderer is SkinnedMeshRenderer ||
@@ -214,26 +256,70 @@ internal sealed class PlayerDirectionalBlur : IDisposable
             {
                 Material mask = source.masks[i], original = source.originals[i];
                 if (mask == null || original == null) continue;
-                mask.SetFloat("_UseAlpha", UsesSourceAlpha(original) ? 1f : 0f);
+                // Same values as before, read every draw; only the shader-constant lookups are cached.
+                MaskLayout layout = LayoutFor(source, i, original);
+                mask.SetFloat(UseAlphaId, layout.UsesAlpha(original) ? 1f : 0f);
                 source.renderer.GetPropertyBlock(properties, i);
-                string texture = original.HasProperty("_MainTex") ? "_MainTex" : "_BaseMap";
-                if (original.HasProperty(texture))
+                if (layout.texture != 0)
                 {
-                    mask.SetTexture("_MainTex", properties.HasTexture(texture) ? properties.GetTexture(texture) : original.GetTexture(texture));
-                    mask.SetTextureScale("_MainTex", original.GetTextureScale(texture));
-                    mask.SetTextureOffset("_MainTex", original.GetTextureOffset(texture));
+                    mask.SetTexture(MainTexId, properties.HasTexture(layout.texture) ? properties.GetTexture(layout.texture) : original.GetTexture(layout.texture));
+                    mask.SetTextureScale(MainTexId, original.GetTextureScale(layout.texture));
+                    mask.SetTextureOffset(MainTexId, original.GetTextureOffset(layout.texture));
                 }
-                mask.SetTexture("_SpeedSceneDepth", depth);
-                if (original.HasProperty("_Color")) mask.SetColor("_Color", original.GetColor("_Color"));
-                else if (original.HasProperty("_BaseColor")) mask.SetColor("_Color", original.GetColor("_BaseColor"));
-                if (original.HasProperty("_AlphaMask")) mask.SetTexture("_AlphaMask", original.GetTexture("_AlphaMask"));
-                CopyFloat(original, mask, "_AlphaMaskMode"); CopyFloat(original, mask, "_AlphaMaskScale");
-                CopyFloat(original, mask, "_AlphaMaskValue"); CopyFloat(original, mask, "_Cutoff");
-                CopyFloat(original, mask, "_Cull"); CopyFloat(original, mask, "_Invisible");
+                mask.SetTexture(SceneDepthId, depth);
+                if (layout.color != 0) mask.SetColor(ColorId, original.GetColor(layout.color));
+                if (layout.alphaMask) mask.SetTexture(AlphaMaskId, original.GetTexture(AlphaMaskId));
+                for (int f = 0; f < CopiedFloatIds.Length; f++)
+                    if ((layout.copiedFloats & (1 << f)) != 0) mask.SetFloat(CopiedFloatIds[f], original.GetFloat(CopiedFloatIds[f]));
                 cmd.DrawRenderer(source.renderer, mask, i, 0);
             }
         }
     }
+    private static readonly int UseAlphaId = Shader.PropertyToID("_UseAlpha");
+    private static readonly int MainTexId = Shader.PropertyToID("_MainTex");
+    private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
+    private static readonly int SceneDepthId = Shader.PropertyToID("_SpeedSceneDepth");
+    private static readonly int ColorId = Shader.PropertyToID("_Color");
+    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+    private static readonly int AlphaMaskId = Shader.PropertyToID("_AlphaMask");
+    private static readonly int AlphaClipId = Shader.PropertyToID("_AlphaClip");
+    private static readonly int[] CopiedFloatIds =
+    {
+        Shader.PropertyToID("_AlphaMaskMode"), Shader.PropertyToID("_AlphaMaskScale"), Shader.PropertyToID("_AlphaMaskValue"),
+        Shader.PropertyToID("_Cutoff"), Shader.PropertyToID("_Cull"), Shader.PropertyToID("_Invisible")
+    };
+
+    // Which properties exist and the RenderType tag depend only on the shader, so they are
+    // resolved once per shader instead of by string every draw. Values are still read each draw.
+    private struct MaskLayout
+    {
+        public Shader shader;
+        public bool alphaTag, alphaClip, alphaMask;
+        public int texture, color, copiedFloats;
+        public bool UsesAlpha(Material material) => alphaTag || material.renderQueue > (int)RenderQueue.GeometryLast ||
+            material.IsKeywordEnabled("_ALPHATEST_ON") || (alphaClip && material.GetFloat(AlphaClipId) > 0.5f);
+    }
+
+    private static MaskLayout LayoutFor(Source source, int index, Material original)
+    {
+        if (source.layouts == null || source.layouts.Length != source.originals.Length)
+            source.layouts = new MaskLayout[source.originals.Length];
+        ref MaskLayout layout = ref source.layouts[index];
+        Shader shader = original.shader;
+        if (layout.shader == shader && shader != null) return layout;
+        string renderType = original.GetTag("RenderType", false, "Opaque");
+        layout.shader = shader;
+        layout.alphaTag = renderType == "Transparent" || renderType == "TransparentCutout";
+        layout.alphaClip = original.HasProperty(AlphaClipId);
+        layout.texture = original.HasProperty(MainTexId) ? MainTexId : original.HasProperty(BaseMapId) ? BaseMapId : 0;
+        layout.color = original.HasProperty(ColorId) ? ColorId : original.HasProperty(BaseColorId) ? BaseColorId : 0;
+        layout.alphaMask = original.HasProperty(AlphaMaskId);
+        layout.copiedFloats = 0;
+        for (int f = 0; f < CopiedFloatIds.Length; f++)
+            if (original.HasProperty(CopiedFloatIds[f])) layout.copiedFloats |= 1 << f;
+        return layout;
+    }
+
     private static bool UsesSourceAlpha(Material material)
     {
         string renderType = material.GetTag("RenderType", false, "Opaque");
@@ -241,15 +327,14 @@ internal sealed class PlayerDirectionalBlur : IDisposable
             material.renderQueue > (int)RenderQueue.GeometryLast || material.IsKeywordEnabled("_ALPHATEST_ON") ||
             (material.HasProperty("_AlphaClip") && material.GetFloat("_AlphaClip") > 0.5f);
     }
-    private static void CopyFloat(Material from, Material to, string property)
-    {
-        if (from.HasProperty(property)) to.SetFloat(property, from.GetFloat(property));
-    }
     private void ReleaseSources()
     {
         foreach (Source source in sources) foreach (Material mask in source.masks)
             if (mask != null) UnityEngine.Object.Destroy(mask);
         sources.Clear();
+        foreach (Material mask in maskPool) if (mask != null) UnityEngine.Object.Destroy(mask);
+        maskPool.Clear();
+        if (maskDefaults != null) { UnityEngine.Object.Destroy(maskDefaults); maskDefaults = null; }
     }
     public void Dispose()
     {

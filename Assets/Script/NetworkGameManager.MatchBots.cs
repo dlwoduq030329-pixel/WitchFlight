@@ -4,7 +4,8 @@ using System.Collections.Generic;
 
 public partial class NetworkGameManager
 {
-    public bool IsBotMatch => !IsTraining && BattleMatchRules.HasBots(CurrentMatchMode);
+    // Random 3v3 becomes a bot match on the host once its wait timed out (NetworkGameManager.RandomBotFill.cs).
+    public bool IsBotMatch => !IsTraining && (BattleMatchRules.HasBots(CurrentMatchMode) || IsRandomBotFillLocked);
     private void ReplaceDepartedHumanWithBot(int team)
     {
         if (!IsRoomHost || !IsBotMatch || (team != 1 && team != 2)) return;
@@ -27,7 +28,12 @@ public partial class NetworkGameManager
         try
         {
             obj = _runner.Spawn(playerDataPrefab, Vector3.zero, Quaternion.identity, PlayerRef.None,
-                onBeforeSpawned: (r, o) => o.GetComponent<PlayerData>().InitializeMatchBot(slot, team, config, title));
+                onBeforeSpawned: (r, o) =>
+                {
+                    var bot = o.GetComponent<PlayerData>();
+                    bot.InitializeMatchBot(slot, team, config, title);
+                    ApplyRandomMatchBotIdentity(bot);
+                });
             if (obj == null) throw new System.InvalidOperationException("Replacement bot spawn failed.");
             var data = obj.GetComponent<PlayerData>();
             playerDatas[data.ParticipantRef] = data;
@@ -93,7 +99,12 @@ public partial class NetworkGameManager
                         if (existing != null && existing.IsMatchBot) usedBotTitles.Add(existing.EquippedTitleId);
                     int botTitleId = TitleCatalog.ChooseBotTitle(usedBotTitles);
                     NetworkObject obj = _runner.Spawn(playerDataPrefab, Vector3.zero, Quaternion.identity, PlayerRef.None,
-                        onBeforeSpawned: (r,o) => o.GetComponent<PlayerData>().InitializeMatchBot(selectedSlot, selectedTeam, config, botTitleId));
+                        onBeforeSpawned: (r,o) =>
+                        {
+                            var bot = o.GetComponent<PlayerData>();
+                            bot.InitializeMatchBot(selectedSlot, selectedTeam, config, botTitleId);
+                            ApplyRandomMatchBotIdentity(bot);
+                        });
                     if (obj == null) throw new System.InvalidOperationException("Bot PlayerData spawn failed.");
                     created.Add(obj);
                     var data = obj.GetComponent<PlayerData>();

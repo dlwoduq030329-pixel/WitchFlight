@@ -16,7 +16,11 @@ Shader "Hidden/WitchFlight/DisplayCalibration"
     rgb=LinearToSRGB(rgb);
     #endif
     float y=dot(rgb,float3(.2126,.7152,.0722));
-    rgb=pow(saturate(lerp(y.xxx,rgb,_DisplayCalibration.y)),exp2(-_DisplayCalibration.x));
+    rgb=lerp(y.xxx,rgb,_DisplayCalibration.y);
+    // Contrast around sRGB mid-grey. 0 (old material data) is treated as 1.
+    float contrast=_DisplayCalibration.z>0?_DisplayCalibration.z:1;
+    rgb=(rgb-.5)*contrast+.5;
+    rgb=pow(saturate(rgb),exp2(-_DisplayCalibration.x));
     #ifndef UNITY_COLORSPACE_GAMMA
     rgb=SRGBToLinear(rgb);
     #endif

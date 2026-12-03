@@ -630,6 +630,8 @@ public partial class Player : NetworkBehaviour, IAfterRender, IBeforeAllTicks, I
         weaponRaiseHeldSeconds = 0f;
         if (Object.HasStateAuthority) VisionOpenBooks = 0;
         if (GetComponent<VisionBookOrbit>() == null) gameObject.AddComponent<VisionBookOrbit>();
+        if (GetComponent<ConstraintRestPin>() == null) gameObject.AddComponent<ConstraintRestPin>();
+        if (GetComponent<SoftBoneVisibilityGate>() == null) gameObject.AddComponent<SoftBoneVisibilityGate>();
         renderedLoadoutVersion = lastMagicSlot = localMagicInputSlot = -1;
         localCameraFollow = null;
         predictedRaisePending = false; predictedRaiseTarget = null; predictedRaiseSummon = null;

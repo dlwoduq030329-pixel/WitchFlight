@@ -57,7 +57,8 @@ public class NetworkGameManager {
  public static NetworkGameManager Instance;public NetworkRunner _runner;public NetworkRunner Runner=>_runner;
  public NetworkPrefabRef playerDataPrefab; public BattleMatchMode roomMatchMode=BattleMatchMode.TwoVsTwo;
  public bool IsRandomMatch,IsTraining,IsBattleSceneLoaded,isGameStarting,cancelRequested,stopInProgress;
- public bool IsBotMatch=>!IsTraining&&BattleMatchRules.HasBots(CurrentMatchMode); public bool IsMatching=true,IsWaitingInCodeRoom=true,IsRoomHost=true;public string Status;
+ public bool IsRandomBotFillLocked; public void ApplyRandomMatchBotIdentity(PlayerData bot){}
+ public bool IsBotMatch=>!IsTraining&&(BattleMatchRules.HasBots(CurrentMatchMode)||IsRandomBotFillLocked); public bool IsMatching=true,IsWaitingInCodeRoom=true,IsRoomHost=true;public string Status;
  public Dictionary<PlayerRef,PlayerData> playerDatas=new();public Dictionary<PlayerRef,int> assignedTeamIndexes=new();
  public int RequiredPlayerCount=>IsTraining?1:BattleMatchRules.PlayerCount(CurrentMatchMode);
  public int ConnectedPlayerCount=>_runner?.ActivePlayers.Count??0;
@@ -109,7 +110,7 @@ public static class Checks {
   enemy.IsLoadoutInitialized=false;Check(!m.AreBattlePlayerDatasReady(),"fourth loadout must finish");enemy.IsLoadoutInitialized=true;
   enemy.teamIndex=1;Check(!m.AreBattlePlayerDatasReady(),"3v1 roster cannot launch");enemy.teamIndex=2;
   m.IsWaitingInCodeRoom=false;Check(!m.TrySetRoomMatchMode(0),"cannot change after room phase");m.IsWaitingInCodeRoom=true;
-  m.IsRandomMatch=true;host.RoomMatchMode=BattleMatchMode.OneVsOne;Check(m.RequiredPlayerCount==4,"random is always 2v2");m.IsRandomMatch=false;host.RoomMatchMode=BattleMatchMode.TwoVsTwo;
+  m.IsRandomMatch=true;host.RoomMatchMode=BattleMatchMode.OneVsOne;Check(m.RequiredPlayerCount==6,"random is always 3v3");m.IsRandomMatch=false;host.RoomMatchMode=BattleMatchMode.TwoVsTwo;
   var client=new NetworkGameManager{_runner=m.Runner,IsRoomHost=false,roomMatchMode=BattleMatchMode.OneVsOne};Check(client.RequiredPlayerCount==4,"client reads host snapshot instead of own inspector default");
   var roster=new List<PlayerData>();m.Runner.ActivePlayers.Reverse();
   for(int id=1;id<=4;id++){
@@ -211,8 +212,8 @@ $intro=Get-Content Assets/Script/BattleIntroPresentation.cs -Raw
 $teams=Get-Content Assets/Script/BattleIntroPresentation.Teams.cs -Raw
 $settings=Get-Content Assets/Script/RoomMatchSettingsUI.cs -Raw
 foreach($contract in @(
- @($network,'private const int RandomPlayerCount = 4;'),
- @($network,'WitchFlight-Random-2v2-v1'),
+ @($network,'private const int RandomPlayerCount = 6;'),
+ @($network,'WitchFlight-Random-3v3-v1'),
  @($network,'ConnectedPlayerCount >= RequiredPlayerCount'),
  @($network,'assignedTeamIndexes.Count >= RequiredPlayerCount'),
  @($settings,'dropdown.name == "Dropdown_mode"'),

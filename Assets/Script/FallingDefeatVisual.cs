@@ -325,7 +325,8 @@ public sealed class FallingDefeatVisual : MonoBehaviour
             if (original == null) continue;
             if (!copiedMaterials.TryGetValue(original, out Material snapshot))
             {
-                snapshot = new Material(original);
+                // Disk assets survive the despawn; only runtime materials (negative instance IDs) can be destroyed with it.
+                snapshot = original.GetInstanceID() < 0 ? new Material(original) : original;
                 copiedMaterials.Add(original, snapshot);
             }
             materials[i] = snapshot;
@@ -463,6 +464,7 @@ public sealed class FallingDefeatVisual : MonoBehaviour
     private void OnDestroy()
     {
         foreach (Mesh mesh in ownedMeshes) if (mesh != null) Destroy(mesh);
-        foreach (Material material in copiedMaterials.Values) if (material != null) Destroy(material);
+        foreach (KeyValuePair<Material, Material> pair in copiedMaterials)
+            if (pair.Value != null && pair.Value != pair.Key) Destroy(pair.Value);
     }
 }

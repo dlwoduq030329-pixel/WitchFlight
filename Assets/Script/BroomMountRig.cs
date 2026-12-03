@@ -4,7 +4,7 @@ using UnityEngine;
 // Runs before the skirt solver so collision geometry sees the final arm/broom pose.
 [DefaultExecutionOrder(13900)]
 [DisallowMultipleComponent]
-public sealed class BroomMountRig : MonoBehaviour
+public sealed partial class BroomMountRig : MonoBehaviour
 {
     public Transform Mount { get; private set; }
     public Transform SeatPoint { get; private set; }
@@ -27,6 +27,14 @@ public sealed class BroomMountRig : MonoBehaviour
     [Tooltip("로비 미리보기에서만 캐릭터를 몸의 세로축(정수리 방향) 기준으로 돌리는 각도(도)입니다. 얼굴이 카메라에 보이게 할 때 씁니다. 전투에는 적용되지 않습니다.")]
     [Range(-90f, 90f)] public float lobbyYaw;
     private float appliedLobbyYaw;
+    [Tooltip("왼손 손가락을 기본 자세(편 손) 쪽으로 펴는 정도입니다. 0이면 애니메이션의 쥔 손 그대로, 1이면 완전히 편 손입니다. 굵은 기체에 손바닥을 얹을 때 씁니다. 빗자루별 자세에 저장됩니다.")]
+    [Range(0f, 1f)] public float openHand;
+    [Tooltip("손을 축으로 비튼 양 가운데 아래팔이 나눠 도는 비율입니다. 0이면 손목에 비틀림이 몰려 관절이 짓눌려 보일 수 있습니다. 빗자루별 자세에 저장됩니다.")]
+    [Range(0f, 1f)] public float forearmTwist;
+    private Quaternion handBindLocal;
+    private bool handBindValid;
+    private Transform[] leftFingers;
+    private Quaternion[] leftFingerRest, leftFingerAnimated;
     // Body axes after the lobby yaw (the character root itself is never rotated; the preview drag owns it).
     private Vector3 bodyRight, bodyUp, bodyForward;
     private Transform leftUpperLeg, rightUpperLeg, neck;
@@ -74,6 +82,7 @@ public sealed class BroomMountRig : MonoBehaviour
         // Hand-space grip axes from the knuckles: fingers wrap around index->little, the hand points at the knuckles.
         var indexKnuckle = body.GetBoneTransform(HumanBodyBones.LeftIndexProximal);
         var littleKnuckle = body.GetBoneTransform(HumanBodyBones.LeftLittleProximal);
+        CacheLeftFingers(body);
         handAxesValid = hand != null && indexKnuckle != null && littleKnuckle != null;
         if (handAxesValid)
         {
@@ -82,6 +91,59 @@ public sealed class BroomMountRig : MonoBehaviour
             handForward = Vector3.ProjectOnPlane((i + l) * .5f, handWrapAxis).normalized;
         }
     }
+    // Rest (bind) rotations of the left-hand fingers from the avatar description: the model's default open hand.
+    private void CacheLeftFingers(Animator body)
+    {
+        leftFingers = null;
+        if (body == null || body.avatar == null) return;
+        var skeleton = body.avatar.humanDescription.skeleton;
+        if (skeleton == null || skeleton.Length == 0) return;
+        var fingers = new System.Collections.Generic.List<Transform>();
+        var rests = new System.Collections.Generic.List<Quaternion>();
+        for (var b = HumanBodyBones.LeftThumbProximal; b <= HumanBodyBones.LeftLittleDistal; b++)
+        {
+            var bone = body.GetBoneTransform(b);
+            if (bone == null) continue;
+            for (int i = 0; i < skeleton.Length; i++)
+                if (skeleton[i].name == bone.name) { fingers.Add(bone); rests.Add(skeleton[i].rotation); break; }
+        }
+        leftFingers = fingers.ToArray(); leftFingerRest = rests.ToArray();
+        leftFingerAnimated = new Quaternion[leftFingers.Length];
+        var handBone = body.GetBoneTransform(HumanBodyBones.LeftHand);
+        handBindValid = false;
+        if (handBone != null)
+            for (int i = 0; i < skeleton.Length; i++)
+                if (skeleton[i].name == handBone.name) { handBindLocal = skeleton[i].rotation; handBindValid = true; break; }
+    }
+    // Move part of the hand's twist about the forearm axis into the lower arm. The hand keeps its world rotation
+    // and position (the roll is about the lower arm's own axis through the wrist).
+    private void ShareForearmTwist()
+    {
+        if (forearmTwist <= 0f || !handBindValid || lower == null || hand == null) return;
+        Vector3 axis = hand.localPosition;
+        if (axis.sqrMagnitude < 1e-10f) return;
+        axis.Normalize();
+        Quaternion desired = hand.rotation;
+        Quaternion delta = hand.localRotation * Quaternion.Inverse(handBindLocal);
+        Vector3 projected = axis * Vector3.Dot(new Vector3(delta.x, delta.y, delta.z), axis);
+        var twist = new Quaternion(projected.x, projected.y, projected.z, delta.w);
+        float length = Mathf.Sqrt(twist.x * twist.x + twist.y * twist.y + twist.z * twist.z + twist.w * twist.w);
+        if (length < 1e-6f) return;
+        twist = new Quaternion(twist.x / length, twist.y / length, twist.z / length, twist.w / length);
+        lower.localRotation = lower.localRotation * Quaternion.Slerp(Quaternion.identity, twist, forearmTwist);
+        hand.rotation = desired;
+    }
+    private void OpenLeftHand()
+    {
+        if (openHand <= 0f || leftFingers == null) return;
+        for (int i = 0; i < leftFingers.Length; i++)
+        {
+            leftFingerAnimated[i] = leftFingers[i].localRotation;
+            leftFingers[i].localRotation = Quaternion.Slerp(leftFingerAnimated[i], leftFingerRest[i], openHand);
+        }
+        fingersOpened = true;
+    }
+    private bool fingersOpened;
     private void Update() => RestorePose();
     private void RestorePose()
     {
@@ -95,6 +157,9 @@ public sealed class BroomMountRig : MonoBehaviour
         if (upper != null) upper.localRotation = upperRotation;
         if (lower != null) lower.localRotation = lowerRotation;
         if (hand != null) hand.localRotation = handRotation;
+        if (fingersOpened && leftFingers != null)
+            for (int i = 0; i < leftFingers.Length; i++) leftFingers[i].localRotation = leftFingerAnimated[i];
+        fingersOpened = false;
         poseApplied = false;
     }
     private void LateUpdate()
@@ -148,6 +213,9 @@ public sealed class BroomMountRig : MonoBehaviour
         if (neck != null && Mathf.Abs(headPitch) > .01f)
             neck.rotation = Quaternion.AngleAxis(-headPitch, bodyRight) * neck.rotation;
         SolveArm();
+        ShareForearmTwist();
+        OpenLeftHand();
+        ApplyRidingSkinShrink();
     }
     // Lobby only: tilt the whole mount (broom, seat, grip) nose-up, then turn it about the body's vertical axis,
     // both around the seat. The saved pose stays untilted and the character root is never touched.
@@ -197,7 +265,10 @@ public sealed class BroomMountRig : MonoBehaviour
             straightWrist = saved.straightWrist;
             legSpread = saved.legSpread; headPitch = saved.headPitch; lobbyPitch = saved.lobbyPitch;
             lobbyYaw = saved.lobbyYaw;
+            openHand = saved.openHand;
+            forearmTwist = saved.forearmTwist;
         }
+        else { openHand = 0f; forearmTwist = 0f; }
     }
     private void SolveArm()
     {
@@ -288,7 +359,8 @@ public sealed class BroomMountRig : MonoBehaviour
             seat = new BroomRidePoseLibrary.LocalPose(SeatPoint), grip = new BroomRidePoseLibrary.LocalPose(LeftGripPoint),
             broom = new BroomRidePoseLibrary.LocalPose(broom), handContact = new BroomRidePoseLibrary.LocalPose(HandContactPoint),
             handWeight = leftHandWeight, alignPelvis = alignPelvis, spineLean = spineLean, straightWrist = straightWrist,
-            legSpread = legSpread, headPitch = headPitch, lobbyPitch = lobbyPitch, lobbyYaw = lobbyYaw
+            legSpread = legSpread, headPitch = headPitch, lobbyPitch = lobbyPitch, lobbyYaw = lobbyYaw,
+            openHand = openHand, forearmTwist = forearmTwist
         };
         ApplyLobbyTilt(tilt, turn);
         return pose;
@@ -296,6 +368,7 @@ public sealed class BroomMountRig : MonoBehaviour
     private void Release()
     {
         RestorePose();
+        RestoreRidingSkinShrink();
         if (broom != null)
         {
             broom.SetParent(originalParent, false);

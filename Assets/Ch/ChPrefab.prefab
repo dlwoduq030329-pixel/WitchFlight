@@ -29897,7 +29897,7 @@ MonoBehaviour:
   bodyAnimator: {fileID: 6501619761298650140}
   motionRoot: {fileID: 5553512542147760588}
   skirt: {fileID: 4440752745280166039}
-  thighRadius: 0.085
+  thighRadius: 0.08
   armRadius: 0.04
   pelvisRadius: 0.06
   pelvisHalfWidth: 0.055
@@ -29911,6 +29911,11 @@ MonoBehaviour:
   broomContact: 1
   broomRadius: 0.03
   broomContactOffset: {x: 0, y: 0, z: 0}
+  broomShaftOverrides:
+  - broom: {fileID: 2308610123258166300}
+    start: {x: 1.3168, y: 0.528, z: 5.5517}
+    end: {x: 1.3219, y: 3.0209, z: 2.6164}
+    radius: 0.032
   armContact: 0
   thighContactOverTop: 1
   thighOverTopRange: 0.85
@@ -29924,6 +29929,15 @@ MonoBehaviour:
   frontCrotchHangForward: 0.3
   frontCrotchSideWeight: 0
   frontCrotchSideSpread: 0.03
+  mountedDrape: 0.85
+  mountedDrapeBack: 0.35
+  mountedFrontLength: 0.32
+  mountedDrapeClearance: 0
+  mountedDrapeMaxBend: 25
+  mountedFrontLaceDepth: 7
+  rearVolumeOffset: {x: 0, y: -0.07, z: -0.05}
+  rearVolumeHalfWidth: 0.07
+  rearVolumeRadius: 0.085
 --- !u!114 &6375071565387993187
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -31154,6 +31168,18 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 7371807189395763488}
     m_Modifications:
+    - target: {fileID: 863021001100002, guid: d36c6cc0b4d81c94dba0b5044581e827, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0.7969649
+      objectReference: {fileID: 0}
+    - target: {fileID: 863021001100002, guid: d36c6cc0b4d81c94dba0b5044581e827, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.011063345
+      objectReference: {fileID: 0}
+    - target: {fileID: 863021001100002, guid: d36c6cc0b4d81c94dba0b5044581e827, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -0.04930273
+      objectReference: {fileID: 0}
     - target: {fileID: 2867893304564534404, guid: d36c6cc0b4d81c94dba0b5044581e827, type: 3}
       propertyPath: m_IsActive
       value: 1
@@ -31443,6 +31469,18 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 7371807189395763488}
     m_Modifications:
+    - target: {fileID: 863021001100012, guid: 8f42203442b2aaf4c89309d7ace6e99e, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0.9857899
+      objectReference: {fileID: 0}
+    - target: {fileID: 863021001100012, guid: 8f42203442b2aaf4c89309d7ace6e99e, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.033951763
+      objectReference: {fileID: 0}
+    - target: {fileID: 863021001100012, guid: 8f42203442b2aaf4c89309d7ace6e99e, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -0.057215095
+      objectReference: {fileID: 0}
     - target: {fileID: 2851842485196180562, guid: 8f42203442b2aaf4c89309d7ace6e99e, type: 3}
       propertyPath: m_CastShadows
       value: 0
@@ -32378,6 +32416,14 @@ PrefabInstance:
       propertyPath: characterRoot
       value: 
       objectReference: {fileID: 5553512542147760588}
+    - target: {fileID: 1165612142506987197, guid: 8a45378f9db00ee4b9acc44f38b7b763, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.17526448
+      objectReference: {fileID: 0}
+    - target: {fileID: 1165612142506987197, guid: 8a45378f9db00ee4b9acc44f38b7b763, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 5.66618
+      objectReference: {fileID: 0}
     - target: {fileID: 5123052261582974795, guid: 8a45378f9db00ee4b9acc44f38b7b763, type: 3}
       propertyPath: m_Name
       value: Cleaner
@@ -32460,6 +32506,18 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 7371807189395763488}
     m_Modifications:
+    - target: {fileID: 863021001100022, guid: 97c3475cafc1f8746b86d0c82d16bc72, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0.83758736
+      objectReference: {fileID: 0}
+    - target: {fileID: 863021001100022, guid: 97c3475cafc1f8746b86d0c82d16bc72, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.23473834
+      objectReference: {fileID: 0}
+    - target: {fileID: 863021001100022, guid: 97c3475cafc1f8746b86d0c82d16bc72, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0.034518614
+      objectReference: {fileID: 0}
     - target: {fileID: 6135152653221933348, guid: 97c3475cafc1f8746b86d0c82d16bc72, type: 3}
       propertyPath: m_Name
       value: FastBroom

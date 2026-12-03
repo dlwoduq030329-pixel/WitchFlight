@@ -7,7 +7,7 @@ public enum ControlAction
 }
 
 // Local preferences only. Fusion receives the resulting actions, never another client's key map.
-public static class ControlSettings
+public static partial class ControlSettings
 {
     private const string Prefix = "WitchFlight.Controls.v1.";
     private static readonly KeyCode[] defaults = {
@@ -18,7 +18,8 @@ public static class ControlSettings
     private static float sensitivity;
     public static event Action Changed;
     public static float Sensitivity { get { EnsureLoaded(); return sensitivity; } }
-    public static float SensitivityMultiplier => Sensitivity / 50f;
+    // 0~100 setting → exponential curve around 50 = 1x (ControlSettings.SensitivityCurve.cs).
+    public static float SensitivityMultiplier => SensitivityMultiplierFor(Sensitivity);
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetCache() { keys = null; Changed = null; }
@@ -28,7 +29,7 @@ public static class ControlSettings
         if (keys != null) return;
         keys = (KeyCode[])defaults.Clone();
         float saved = PlayerPrefs.GetFloat(Prefix + "Sensitivity", 50f);
-        sensitivity = float.IsNaN(saved) || float.IsInfinity(saved) ? 50f : Mathf.Clamp(saved, 1f, 100f);
+        sensitivity = float.IsNaN(saved) || float.IsInfinity(saved) ? 50f : Mathf.Clamp(saved, 0f, 100f);
         for (int i = 0; i < keys.Length; i++)
         {
             KeyCode key = (KeyCode)PlayerPrefs.GetInt(Prefix + (ControlAction)i, (int)defaults[i]);
@@ -73,7 +74,7 @@ public static class ControlSettings
     {
         EnsureLoaded();
         if (float.IsNaN(value) || float.IsInfinity(value)) return;
-        sensitivity = Mathf.Clamp(Mathf.Round(value), 1f, 100f);
+        sensitivity = Mathf.Clamp(Mathf.Round(value), 0f, 100f);
         PlayerPrefs.SetFloat(Prefix + "Sensitivity", sensitivity);
         PlayerPrefs.Save();
         Changed?.Invoke();

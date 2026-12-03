@@ -15,6 +15,7 @@ namespace Suimono.Core
         ImagePass waterPass, capturePass;
         MaskPass maskPass;
         WaterDepthPass waterDepthPass;
+        SuimonoModule cachedModule;
         public override void Create()
         {
             Dispose(true);
@@ -29,8 +30,7 @@ namespace Suimono.Core
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData data)
         {
             var cam=data.cameraData.camera;
-            var tool=cam.GetComponent<cameraTools>();
-            if(tool!=null && capture!=null) {
+            if(cam.TryGetComponent(out cameraTools tool) && capture!=null) {
                 string tag=tool.cameraType==suiCamToolType.normals ? "SuimonoNormals" : tool.cameraType==suiCamToolType.wakeEffects ? "SuimonoWake" : tool.cameraType==suiCamToolType.shorelineCapture ? "SuimonoShore" : null;
                 if(tag!=null) {maskPass.tag=new ShaderTagId(tag);renderer.EnqueuePass(maskPass);return;}
                 int index=-1;
@@ -47,9 +47,12 @@ namespace Suimono.Core
                 return;
             }
             if(underwater==null || cam.cameraType!=CameraType.Game) return;
-            var fog=cam.GetComponent<Suimono_UnderwaterFog>();
-            var module=Object.FindFirstObjectByType<SuimonoModule>();
-            if(fog==null || !fog.isActiveAndEnabled || module==null || !module.enableUnderwaterFX || module.setCameraComponent!=cam) return;
+            // Runs for every camera every frame: check the cheap per-camera component first and
+            // cache the module instead of scanning the scene (the result is the same object).
+            if(!cam.TryGetComponent(out Suimono_UnderwaterFog fog) || !fog.isActiveAndEnabled) return;
+            if(cachedModule==null) cachedModule=Object.FindFirstObjectByType<SuimonoModule>();
+            var module=cachedModule;
+            if(module==null || !module.enableUnderwaterFX || module.setCameraComponent!=cam) return;
             if(!module.isUnderwater && !fog.UrpTransitionActive) return;
             underwater.SetTexture("_DistortTex",fog.distortTex);
             underwater.SetTexture("_DropsTex",fog.mask2Tex);

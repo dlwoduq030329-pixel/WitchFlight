@@ -32,6 +32,20 @@ public sealed class LobbySkirtSoftBone : EZSoftBoneColliderBase
     [SerializeField] private bool broomContact = true;
     [SerializeField, Min(0f)] private float broomRadius = .045f;
     [SerializeField] private Vector3 broomContactOffset;
+    [System.Serializable] private struct BroomShaftOverride
+    {
+        [Tooltip("이 막대 구간을 쓸 빗자루 오브젝트입니다(PlayerEquipment의 빗자루 배열에 있는 것).")]
+        public GameObject broom;
+        [Tooltip("치마가 닿는 막대의 시작점입니다. 빗자루 오브젝트 기준 로컬 좌표입니다.")]
+        public Vector3 start;
+        [Tooltip("치마가 닿는 막대의 끝점입니다. 빗자루 오브젝트 기준 로컬 좌표입니다.")]
+        public Vector3 end;
+        [Tooltip("막대 반지름(m)입니다. 0이면 broomRadius를 씁니다.")]
+        public float radius;
+    }
+    [Tooltip("모양이 빗자루와 다른 탈것(청소기 등)은 렌더러 경계로 막대를 추정하면 몸을 가로지른다. 여기에 지정한 빗자루는 이 막대 구간으로 치마 충돌을 계산합니다.")]
+    [SerializeField] private BroomShaftOverride[] broomShaftOverrides;
+    private float broomShapeRadius;
     [Header("팔 충돌")]
     [Tooltip("아래팔·손을 치마 충돌체로 씁니다. 팔 동작에 치마가 뒤집히는 일이 잦아 기본으로 끕니다.")]
     [SerializeField] private bool armContact = false;
@@ -64,6 +78,35 @@ public sealed class LobbySkirtSoftBone : EZSoftBoneColliderBase
     [SerializeField, Range(0f, 1f)] private float frontCrotchSideWeight = 0f;
     [Tooltip("양옆 줄기를 끼울 지점의 좌우 간격(m)입니다.")]
     [SerializeField, Range(0f, .1f)] private float frontCrotchSideSpread = .03f;
+    [Header("Lobby broom ride drape")]
+    [Tooltip("로비(커스터마이징)에서 빗자루를 탈 때 치마 모양을 정하는 세기(0~1)입니다. 앞 양옆 줄기는 허벅지를 따라 놓이고, 옆·뒤 줄기는 몸 뒤쪽 아래로 흐르며 허벅지·엉덩이·빗자루 표면을 감쌉니다. 뒤집히지 않도록 위로 향하지 않게 막습니다. 0이면 끕니다. 전투에는 적용되지 않습니다.")]
+    [SerializeField, Range(0f, 1f)] private float mountedDrape = .85f;
+    [Tooltip("옆·뒤 줄기가 흐르는 방향입니다. 0 = 바로 아래, 1 = 바로 뒤.")]
+    [SerializeField, Range(0f, 1f)] private float mountedDrapeBack = .35f;
+    [Tooltip("로비 빗자루 탑승 중 앞판(Skirt_F·01)의 길이 비율입니다. 1이면 원래 길이, 작을수록 앞이 짧아 보입니다.")]
+    [SerializeField, Range(0f, 1f)] private float mountedFrontLength = .85f;
+    [Tooltip("탑승 보정에서 치마 마디를 허벅지·엉덩이·빗자루 표면에서 띄우는 거리(m)입니다. 천 면이 다리를 파고들면 키웁니다.")]
+    [SerializeField, Range(0f, .08f)] private float mountedDrapeClearance = .02f;
+    public float MountedDrapeClearance => mountedDrapeClearance;
+    [Tooltip("탑승 보정에서 이웃한 치마 마디끼리 꺾일 수 있는 최대 각도(도)입니다. 작을수록 천이 접히지 않고 완만하게 휩니다.")]
+    [SerializeField, Range(5f, 90f)] private float mountedDrapeMaxBend = 25f;
+    public float MountedDrapeMaxBend => mountedDrapeMaxBend;
+    public float MountedFrontLength => mountedFrontLength;
+    [Tooltip("앞판을 짧게 할 때 크기를 그대로 둘 레이스(밑단)가 시작되는 마디 순번입니다(체인 첫 본 = 0). 이 마디 위쪽 천만 세로로 줄여 레이스 모양은 유지됩니다.")]
+    [SerializeField, Range(1, 20)] private int mountedFrontLaceDepth = 7;
+    public int MountedFrontLaceDepth => mountedFrontLaceDepth;
+    public SkinnedMeshRenderer SkirtRenderer => skirt;
+    [Tooltip("탑승 보정에서만 쓰는 엉덩이 부피(캡슐)의 중심입니다. 골반(Hips) 본 기준 로컬 좌표(m)입니다. 뒤판이 엉덩이를 감싸고 내려가게 합니다. 물리 시뮬레이션에는 쓰지 않습니다.")]
+    [SerializeField] private Vector3 rearVolumeOffset = new Vector3(0f, -.07f, -.05f);
+    [Tooltip("엉덩이 캡슐의 좌우 반 길이(m)입니다.")]
+    [SerializeField, Min(0f)] private float rearVolumeHalfWidth = .07f;
+    [Tooltip("엉덩이 캡슐의 반지름(m)입니다. 0이면 쓰지 않습니다.")]
+    [SerializeField, Min(0f)] private float rearVolumeRadius = .085f;
+    public Vector3 RearVolumeOffset => rearVolumeOffset;
+    public float RearVolumeHalfWidth => rearVolumeHalfWidth;
+    public float RearVolumeRadius => rearVolumeRadius;
+    public float MountedDrape => mountedDrape;
+    public float MountedDrapeBack => mountedDrapeBack;
     public float FrontCrotchTuck => frontCrotchTuck;
     public float FrontCrotchTuckForward => frontCrotchTuckForward;
     public float FrontCrotchTuckDown => frontCrotchTuckDown;
@@ -245,7 +288,18 @@ public sealed class LobbySkirtSoftBone : EZSoftBoneColliderBase
         {
             currentBroom = selected;
             broomShape = default;
-            if (selected != null && !broomShapes.TryGetValue(selected, out broomShape))
+            broomShapeRadius = 0f;
+            int overrideIndex = -1;
+            if (selected != null && broomShaftOverrides != null)
+                for (int i = 0; i < broomShaftOverrides.Length; i++)
+                    if (broomShaftOverrides[i].broom == selected) { overrideIndex = i; break; }
+            if (overrideIndex >= 0)
+            {
+                var shaft = broomShaftOverrides[overrideIndex];
+                broomShape = new BroomShape { start = shaft.start, end = shaft.end, valid = true };
+                if (shaft.radius > 0f) broomShapeRadius = shaft.radius;
+            }
+            else if (selected != null && !broomShapes.TryGetValue(selected, out broomShape))
             {
                 // Build a shaft proxy only on equipment change, never read meshes each frame.
                 Bounds bounds = default; bool found = false;
@@ -270,7 +324,7 @@ public sealed class LobbySkirtSoftBone : EZSoftBoneColliderBase
         if (selected == null || !selected.activeInHierarchy || !broomShape.valid) return;
         broomStart = selected.transform.TransformPoint(broomShape.start + broomContactOffset);
         broomEnd = selected.transform.TransformPoint(broomShape.end + broomContactOffset);
-        broomWorldRadius = (broomRadius + clearance) * scale;
+        broomWorldRadius = ((broomShapeRadius > 0f ? broomShapeRadius : broomRadius) + clearance) * scale;
     }
     public void ResolveBroomContact(ref Vector3 position, float spacing)
     {
@@ -296,6 +350,7 @@ public sealed class LobbySkirtSoftBone : EZSoftBoneColliderBase
         if (!running || capsules == null) return;
         for (int i = 0; i < capsules.Length; i++)
         {
+            if (thighsOnly && i > 1) break;
             Capsule c = capsules[i];
             if (c.radius <= 0f) continue;
             Vector3 axis = c.b - c.a;
@@ -317,7 +372,9 @@ public sealed class LobbySkirtSoftBone : EZSoftBoneColliderBase
             }
             position = closest + (away.sqrMagnitude > .000001f ? away.normalized : motionRoot.forward) * r;
         }
+        if (thighsOnly) return;
         ResolveBroomContact(ref position, spacing);
+        if (ignoreStaffs) return;
         foreach (var staff in staffs)
         {
             if (staff.radius <= 0f) continue;
@@ -331,6 +388,23 @@ public sealed class LobbySkirtSoftBone : EZSoftBoneColliderBase
     }
     // A broom projection can re-enter a thigh capsule (and vice versa).
     // Bounded iterations resolve these overlapping constraints after visual flutter.
+    // Body and broom only: the hand-held staff must not hold the skirt up in the lobby ride drape.
+    private bool ignoreStaffs;
+    public void ResolveBodyContact(ref Vector3 position, float spacing)
+    {
+        ignoreStaffs = true;
+        ResolveFinalContact(ref position, spacing);
+        ignoreStaffs = false;
+    }
+    // Thigh capsules only, one pass: used for the skirt's own vertices in the lobby ride drape.
+    private bool thighsOnly;
+    public void ResolveThighContact(ref Vector3 position, float spacing)
+    {
+        if (!running) return;
+        thighsOnly = true;
+        Collide(ref position, spacing);
+        thighsOnly = false;
+    }
     public void ResolveFinalContact(ref Vector3 position, float spacing)
     {
         if (!running) return;

@@ -81,7 +81,7 @@ namespace RoomJoinChecks {
   public class InputField {public string text;}
   public InputField roomIdInput;
   enum MatchRequest {CreateRoom,JoinRoom,Random,LegacyCodeMatch,Training}
-  const int RandomPlayerCount=4;const string RandomLobbyName="WitchFlight-Random-2v2-v1";
+  const int RandomPlayerCount=6;const string RandomLobbyName="WitchFlight-Random-3v3-v1";
   public Transform transform=new();private NetworkRunner _runner;private GameObject runnerObject;
   private CancellationTokenSource matchCancellation;
   public bool startInProgress,stopInProgress,cancelRequested,ValidSetup=true,IsRandomMatch,IsTraining;
@@ -195,7 +195,7 @@ namespace RoomJoinChecks {
     var m=Fresh();m.JoinRoom("1234");Check(m.IsConnected,"existing string-only overload still works");
     m=Fresh();m.StartOtherMode(false);Check(m.IsConnected&&NetworkRunner.Next.Args.GameMode==GameMode.Host,"create-room flow preserved");
     m=Fresh();m.StartOtherMode(true);Check(m.IsConnected&&NetworkRunner.Next.Args.GameMode==GameMode.AutoHostOrClient&&NetworkRunner.Next.Args.EnableClientSessionCreation,"random flow preserved");
-    Check(NetworkRunner.Next.Args.PlayerCount==4&&NetworkRunner.Next.Args.CustomLobbyName.Contains("2v2"),"four-player random queue separate from legacy 1v1");
+    Check(NetworkRunner.Next.Args.PlayerCount==6&&NetworkRunner.Next.Args.CustomLobbyName.Contains("3v3"),"six-player random queue separate from legacy 2v2");
    }
    return checks;
   }

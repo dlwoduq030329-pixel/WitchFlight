@@ -1,6 +1,6 @@
 using UnityEngine;
 
-public static class DisplayCalibration
+public static partial class DisplayCalibration
 {
     private const string Prefix = "WitchFlight.DisplayCalibration.v1.";
     private static bool loaded;
@@ -12,11 +12,12 @@ public static class DisplayCalibration
     public static float ReferenceIntensity => overrideDefaults ? previewIntensity : Defaults != null ? Defaults.referenceIntensity : 1f;
     public static float SceneBaseline => overrideDefaults ? previewScene : Defaults != null ? Defaults.sceneBrightness : 0f;
     public static float UserBrightness { get { Load(); return brightness; } }
-    public static float Brightness => SceneBaseline + UserBrightness;
-    public static float Saturation => 1f;
+    public static float Brightness => SceneBaseline + UserBrightness + DeveloperBrightness;
+    public static float Saturation => DeveloperSaturation;
+    public static float Contrast => DeveloperContrast;
     // Per-PC preference; intentionally never written into the account's cloud data.
     public static bool IsConfiguredOnThisPC => PlayerPrefs.GetInt(Prefix + "BrightnessConfigured", 0) == 1;
-    public static bool Active => Mathf.Abs(Brightness) > .0001f;
+    public static bool Active => Mathf.Abs(Brightness) > .0001f || Mathf.Abs(Saturation - 1f) > .0001f || Mathf.Abs(Contrast - 1f) > .0001f;
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void Reset() { loaded = false; defaults = null; overrideDefaults = false; }
     private static void Load()
