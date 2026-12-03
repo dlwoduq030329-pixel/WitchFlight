@@ -25,7 +25,8 @@ public sealed class AttendanceLoginPrompt : MonoBehaviour
         var db = DatabaseManager.Instance;
         // Completion is set after the tutorial overlay is closed. Keep the pending
         // prompt unconsumed until that change event, even if attendance loads first.
-        if (DataConfig.catTutorialCompleted != 1) return;
+        // With the new-account tutorial switched off there is nothing to wait for.
+        if (DataConfig.catTutorialCompleted != 1 && CatTutorialDirector.NewAccountTutorialEnabled) return;
         if (attendancePanel == null || db == null || !db.ConsumeAttendancePrompt()) return;
         attendancePanel.transform.SetAsLastSibling();
         attendancePanel.SetActive(true);

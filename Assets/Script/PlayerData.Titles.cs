@@ -38,7 +38,8 @@ public partial class PlayerData
         TitleMatchId=eligible?System.Guid.NewGuid().ToString("N"):string.Empty;
         TitleEmotes=TitleHealthPacks=TitleAltitudeDeaths=TitleBlackKills=0;
         TitleDoubleHit=TitleMatchCompleted=false;
-        TitleBotMatch=NetworkGameManager.Instance!=null && BattleMatchRules.HasBots(NetworkGameManager.Instance.CurrentMatchMode);
+        // IsBotMatch also covers a random match whose empty seats were filled with bots (host-side).
+        TitleBotMatch=NetworkGameManager.Instance!=null && NetworkGameManager.Instance.IsBotMatch;
         for(int i=0;i<18;i++)TitleMagicKills.Set(i,0);
         previousTitleHit=double.NegativeInfinity;
         titleFinalSaved=false;

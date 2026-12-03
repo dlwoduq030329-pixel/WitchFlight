@@ -80,7 +80,8 @@ public sealed partial class CatTutorialDirector : MonoBehaviour
     private CatTutorialStep[] Steps => trainingScene ? table.trainingTutorial : table.tutorial;
     // Local, account-scoped completion: no new mandatory BACKND column for existing accounts.
     private static string TrainingKey => "WitchFlight.CatTraining.v1." + DatabaseManager.Instance.LoadedAccountId;
-    public static bool TrainingGuideRequired => DatabaseManager.Instance != null &&
+    public static bool NewAccountTutorialEnabled => CatCompanionTable.Default == null || CatCompanionTable.Default.newAccountTutorialEnabled;
+    public static bool TrainingGuideRequired => NewAccountTutorialEnabled && DatabaseManager.Instance != null &&
         !string.IsNullOrEmpty(DatabaseManager.Instance.LoadedAccountId) &&
         CatCompanionTable.Default != null && CatCompanionTable.Default.trainingTutorial != null &&
         CatCompanionTable.Default.trainingTutorial.Length > 0 && PlayerPrefs.GetInt(TrainingKey, 0) != 1;
@@ -440,7 +441,7 @@ public sealed partial class CatTutorialDirector : MonoBehaviour
         if (account != db.LoadedAccountId)
         {
             StopTutorial(); account = db.LoadedAccountId; EnsureAvatar();
-            pendingFirstTutorial = !trainingScene && DataConfig.catTutorialCompleted != 1;
+            pendingFirstTutorial = !trainingScene && NewAccountTutorialEnabled && DataConfig.catTutorialCompleted != 1;
             if (!trainingScene)
             {
                 if (resultAccount == account && resultGreeting.HasValue)

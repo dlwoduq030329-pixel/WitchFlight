@@ -118,6 +118,9 @@ public sealed class CatCompanionTable : ScriptableObject
     [Tooltip("튜토리얼 초상화의 화면 범위. 작게 설정할수록 고양이가 크게 보입니다.")]
     [Min(.1f)] public float portraitCameraSize = .42f;
     [Range(128, 1024)] public int portraitResolution = 512;
+    [Header("New account tutorial")]
+    [Tooltip("신규 계정 튜토리얼(첫 로비 안내 + 훈련장 안내)을 켭니다. 끄면 튜토리얼 없이 바로 로비를 사용하며, 완료 기록은 바꾸지 않으므로 다시 켜면 아직 완료하지 않은 계정에 다시 표시됩니다.")]
+    public bool newAccountTutorialEnabled = true;
     [Header("Tutorial highlight")]
     public Color highlightColor = new Color(1f, .8f, .16f, 1);
     [Tooltip("튜토리얼 대사의 초당 출력 글자 수입니다. 클릭하면 문장이 즉시 완성됩니다.")]

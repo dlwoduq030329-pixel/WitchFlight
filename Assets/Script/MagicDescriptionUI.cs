@@ -17,6 +17,8 @@ public sealed class MagicDescriptionUI : MonoBehaviour
     [SerializeField] private TMP_Text categoryText;
     [SerializeField] private TMP_Text castTypeText;
     [SerializeField] private TMP_Text featuresText;
+    [Tooltip("마법 설명 한 줄의 최대 글자 수입니다. 넘으면 띄어쓰기 위치에서 줄을 바꿉니다. 0 이하이면 줄을 바꾸지 않습니다.")]
+    [SerializeField, Min(0)] private int descriptionLineLength = 28;
 
     [Header("Read-only Sliders (0..1 display values map to each Slider's range)")]
     [SerializeField] private Slider damageSlider;
@@ -36,8 +38,20 @@ public sealed class MagicDescriptionUI : MonoBehaviour
     [SerializeField] private TMP_Text perk1DescriptionText;
     [Tooltip("선택한 마법의 2단계 특전 설명. 수치 치환은 특전 선택/Tab UI와 동일합니다.")]
     [SerializeField] private TMP_Text perk2DescriptionText;
+    [Tooltip("특전 설명 한 줄의 최대 글자 수입니다. 넘으면 띄어쓰기 위치에서 줄을 바꿉니다. 0 이하이면 줄을 바꾸지 않습니다.")]
+    [SerializeField, Min(0)] private int perkDescriptionLineLength = 32;
+    [Tooltip("1단계 특전 설명이 여러 줄이 되면 2단계 특전 설명을 그만큼 아래로 내립니다.")]
+    [SerializeField] private bool stackPerkDescriptions = true;
+
+    [Header("Slider rating text")]
+    [Tooltip("슬라이더 값(0~1)이 이 값보다 작으면 '낮음'으로 표시합니다.")]
+    [SerializeField, Range(0f, 1f)] private float ratingMediumFrom = 1f / 3f;
+    [Tooltip("슬라이더 값(0~1)이 이 값 이상이면 '높음'으로 표시합니다. 그 사이는 '중간'입니다.")]
+    [SerializeField, Range(0f, 1f)] private float ratingHighFrom = 2f / 3f;
 
     private MagicType currentMagic = MagicType.None;
+
+    private string RatingLabel(float value) => value >= ratingHighFrom ? "높음" : value >= ratingMediumFrom ? "중간" : "낮음";
     private MagicStatTable currentTable;
     private PerkStatTable currentPerkTable;
 
@@ -61,7 +75,7 @@ public sealed class MagicDescriptionUI : MonoBehaviour
             magicIcon.enabled = icon != null;
         }
         SetText(magicNameText, valid ? stats.displayName : null);
-        SetText(descriptionText, valid ? stats.description : null);
+        SetText(descriptionText, valid ? WrapPerkDescription(stats.description, descriptionLineLength) : null);
         SetText(categoryText, valid ? stats.displayCategory : null);
         SetText(castTypeText, valid ? stats.displayCastType : null);
         SetText(featuresText, valid ? stats.displayFeatures : null);
@@ -69,10 +83,11 @@ public sealed class MagicDescriptionUI : MonoBehaviour
         SetSlider(aimTimeSlider, stats.displayAimTime);
         SetSlider(rangeSlider, stats.displayRange);
         SetSlider(manaCostSlider, stats.displayManaCost);
-        SetText(damageLabel, valid ? stats.displayDamageLabel : null);
-        SetText(aimTimeLabel, valid ? stats.displayAimTimeLabel : null);
-        SetText(rangeLabel, valid ? stats.displayRangeLabel : null);
-        SetText(manaCostLabel, valid ? stats.displayManaCostLabel : null);
+        // Ratings follow the Slider value so the bar and its text can never disagree.
+        SetText(damageLabel, valid ? RatingLabel(stats.displayDamage) : null);
+        SetText(aimTimeLabel, valid ? RatingLabel(stats.displayAimTime) : null);
+        SetText(rangeLabel, valid ? RatingLabel(stats.displayRange) : null);
+        SetText(manaCostLabel, valid ? RatingLabel(stats.displayManaCost) : null);
         ShowPerks(valid ? magic : MagicType.None, sourcePerkTable);
     }
 
@@ -87,6 +102,57 @@ public sealed class MagicDescriptionUI : MonoBehaviour
         currentPerkTable = sourceTable != null ? sourceTable : perkTable != null ? perkTable : PerkStatTable.Default;
         SetPerkDescription(perk1DescriptionText, PerkRules.Spell(magic, 1));
         SetPerkDescription(perk2DescriptionText, PerkRules.Spell(magic, 2));
+        StackPerkDescriptions();
+    }
+
+    private bool perkLayoutCaptured;
+    private float perk1BaseY, perk2BaseY;
+
+    // Keeps each perk's top edge where the designer placed it and pushes perk 2 below
+    // the extra lines of perk 1, so wrapped descriptions never overlap each other.
+    private void StackPerkDescriptions()
+    {
+        if (!stackPerkDescriptions || perk1DescriptionText == null || perk2DescriptionText == null) return;
+        RectTransform first = perk1DescriptionText.rectTransform, second = perk2DescriptionText.rectTransform;
+        if (!perkLayoutCaptured)
+        {
+            perk1BaseY = first.anchoredPosition.y;
+            perk2BaseY = second.anchoredPosition.y;
+            perkLayoutCaptured = true;
+        }
+        float extra1 = ExtraLineHeight(perk1DescriptionText), extra2 = ExtraLineHeight(perk2DescriptionText);
+        first.anchoredPosition = new Vector2(first.anchoredPosition.x, perk1BaseY - extra1 * (1f - first.pivot.y));
+        second.anchoredPosition = new Vector2(second.anchoredPosition.x, perk2BaseY - extra1 - extra2 * (1f - second.pivot.y));
+    }
+
+    private static float ExtraLineHeight(TMP_Text text)
+    {
+        if (string.IsNullOrEmpty(text.text)) return 0f;
+        float single = text.GetPreferredValues("가", Mathf.Infinity, Mathf.Infinity).y;
+        float full = text.GetPreferredValues(text.text, Mathf.Infinity, Mathf.Infinity).y;
+        return Mathf.Max(0f, full - single);
+    }
+
+    // Inserts line breaks at the last space before each line exceeds maxChars.
+    // A single word longer than the limit is broken at the limit.
+    public static string WrapPerkDescription(string text, int maxChars)
+    {
+        if (string.IsNullOrEmpty(text) || maxChars <= 0) return text;
+        var output = new System.Text.StringBuilder(text.Length + 8);
+        foreach (string paragraph in text.Replace("\r\n", "\n").Split('\n'))
+        {
+            if (output.Length > 0) output.Append('\n');
+            string rest = paragraph.Trim();
+            while (rest.Length > maxChars)
+            {
+                int cut = rest.LastIndexOf(' ', maxChars);
+                if (cut <= 0) cut = maxChars;
+                output.Append(rest, 0, cut).Append('\n');
+                rest = rest.Substring(cut).TrimStart();
+            }
+            output.Append(rest);
+        }
+        return output.ToString();
     }
 
     private void SetPerkDescription(TMP_Text target, PerkId id)
@@ -95,7 +161,7 @@ public sealed class MagicDescriptionUI : MonoBehaviour
         PerkDefinition perk = id != PerkId.None && currentPerkTable != null ? currentPerkTable.Get(id) : null;
         // Reuse the live perk UI's formatter; do not leak {percent}/{seconds} tokens
         // or retain another spell's description when a definition is missing.
-        SetText(target, perk != null ? BattlePerkUI.Description(perk) : null);
+        SetText(target, perk != null ? WrapPerkDescription(BattlePerkUI.Description(perk), perkDescriptionLineLength) : null);
     }
 
     private static void SetSlider(Slider slider, float value)
