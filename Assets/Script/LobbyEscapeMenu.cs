@@ -76,7 +76,8 @@ public sealed class LobbyEscapeMenu : MonoBehaviour
                 }
         foreach (var button in menu.GetComponentsInChildren<Button>(true))
             for (int i = 0; i < button.onClick.GetPersistentEventCount(); i++)
-                if (button.onClick.GetPersistentTarget(i) is GameObject panel && panel != menu &&
+                // Already-shown objects (e.g. RobbyUI hidden by a tab) are not panels the menu opens.
+                if (button.onClick.GetPersistentTarget(i) is GameObject panel && panel != menu && !panel.activeSelf &&
                     !panel.transform.IsChildOf(menu.transform.parent) && !sidePanels.Contains(panel))
                     sidePanels.Add(panel);
         menuGroup = menu.GetComponent<CanvasGroup>();
