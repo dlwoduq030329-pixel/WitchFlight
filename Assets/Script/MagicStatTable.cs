@@ -26,6 +26,8 @@ public struct MagicStatEntry
     [Header("쇠약")]
     [Tooltip("쇠약 적중 후 폭발하기 전까지 대상 몸에 붙는 이펙트입니다.")]
     public GameObject weaknessAttachedVfxPrefab;
+    [Tooltip("쇠약 폭발 시 나오는 해골 이펙트입니다. 비우면 기존 코드 해골 이펙트를 사용합니다. 유지 시간은 Vfx Lifetime을 따릅니다.")]
+    public GameObject weaknessSkullBurstVfxPrefab;
     [Min(0f)] public float weaknessExplosionDelay;
     [Min(0f)] public float weaknessExplosionDamage;
     [Header("Magic Storm stacking slow")]

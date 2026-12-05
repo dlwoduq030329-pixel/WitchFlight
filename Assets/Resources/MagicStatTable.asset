@@ -57,6 +57,7 @@ MonoBehaviour:
   fallback:
     magic: 0
     weaknessAttachedVfxPrefab: {fileID: 0}
+    weaknessSkullBurstVfxPrefab: {fileID: 0}
     weaknessExplosionDelay: 0
     weaknessExplosionDamage: 0
     stormSlowPerHit: 0
@@ -115,6 +116,7 @@ MonoBehaviour:
     rainManaPerTarget: 0
     rainMaxCircles: 2
     rainBladeInterval: 0
+    rainDamagePerMana: 0
     rainCircleVfxPrefab: {fileID: 0}
     rainFocusSpeed: 0
     rainFocusMinRadius: 0
@@ -178,6 +180,10 @@ MonoBehaviour:
     beamVfxPrefab: {fileID: 0}
     beamMaterial: {fileID: 0}
     vfxLifetime: 0
+    impactVfxScale: 0
+    impactHoldSeconds: 0
+    impactFadeSeconds: 0
+    impactFadePlaybackSpeed: 0
     utilityVfxPrefab: {fileID: 0}
     flareVfxBackOffset: 0
     flareVfxSpeed: 0
@@ -186,6 +192,7 @@ MonoBehaviour:
   magics:
   - magic: 1
     weaknessAttachedVfxPrefab: {fileID: 0}
+    weaknessSkullBurstVfxPrefab: {fileID: 0}
     weaknessExplosionDelay: 0
     weaknessExplosionDamage: 0
     stormSlowPerHit: 0
@@ -246,6 +253,7 @@ MonoBehaviour:
     rainManaPerTarget: 0
     rainMaxCircles: 0
     rainBladeInterval: 0
+    rainDamagePerMana: 0
     rainCircleVfxPrefab: {fileID: 0}
     rainFocusSpeed: 0
     rainFocusMinRadius: 0
@@ -309,6 +317,10 @@ MonoBehaviour:
     beamVfxPrefab: {fileID: 0}
     beamMaterial: {fileID: 0}
     vfxLifetime: 1.5
+    impactVfxScale: 0
+    impactHoldSeconds: 0
+    impactFadeSeconds: 0
+    impactFadePlaybackSpeed: 0
     utilityVfxPrefab: {fileID: 0}
     flareVfxBackOffset: 0
     flareVfxSpeed: 0
@@ -316,6 +328,7 @@ MonoBehaviour:
     flareVfxBrightness: 0
   - magic: 2
     weaknessAttachedVfxPrefab: {fileID: 0}
+    weaknessSkullBurstVfxPrefab: {fileID: 0}
     weaknessExplosionDelay: 0
     weaknessExplosionDamage: 0
     stormSlowPerHit: 0
@@ -376,6 +389,7 @@ MonoBehaviour:
     rainManaPerTarget: 0
     rainMaxCircles: 0
     rainBladeInterval: 0
+    rainDamagePerMana: 0
     rainCircleVfxPrefab: {fileID: 0}
     rainFocusSpeed: 0
     rainFocusMinRadius: 0
@@ -439,6 +453,10 @@ MonoBehaviour:
     beamVfxPrefab: {fileID: 0}
     beamMaterial: {fileID: 0}
     vfxLifetime: 1.5
+    impactVfxScale: 0
+    impactHoldSeconds: 0
+    impactFadeSeconds: 0
+    impactFadePlaybackSpeed: 0
     utilityVfxPrefab: {fileID: 0}
     flareVfxBackOffset: 0
     flareVfxSpeed: 0
@@ -446,13 +464,15 @@ MonoBehaviour:
     flareVfxBrightness: 0
   - magic: 3
     weaknessAttachedVfxPrefab: {fileID: 0}
+    weaknessSkullBurstVfxPrefab: {fileID: 0}
     weaknessExplosionDelay: 0
     weaknessExplosionDamage: 0
     stormSlowPerHit: 0
     stormSlowMaximum: 0
     stormSlowSeconds: 0
     displayName: "\uBE44\uC804 \uB9C8\uBC95"
-    description: "2회 적중시, 다음 마법을 강화시키는 마법.\n조준시간이 필요하지않습니다."
+    description: "2\uD68C \uC801\uC911\uC2DC, \uB2E4\uC74C \uB9C8\uBC95\uC744 \uAC15\uD654\uC2DC\uD0A4\uB294
+      \uB9C8\uBC95.\n\uC870\uC900\uC2DC\uAC04\uC774 \uD544\uC694\uD558\uC9C0\uC54A\uC2B5\uB2C8\uB2E4."
     icon: {fileID: 21300000, guid: 483f402404d997e47b833359b4130930, type: 3}
     lockChargeCirclePrefab: {fileID: 575105189756329235, guid: 778ce1572e1133a4bb2424d212225632, type: 3}
     lockChargeCircleSize: 1.8
@@ -504,6 +524,7 @@ MonoBehaviour:
     rainManaPerTarget: 0
     rainMaxCircles: 0
     rainBladeInterval: 0
+    rainDamagePerMana: 0
     rainCircleVfxPrefab: {fileID: 0}
     rainFocusSpeed: 0
     rainFocusMinRadius: 0
@@ -578,6 +599,7 @@ MonoBehaviour:
     flareVfxBrightness: 0
   - magic: 4
     weaknessAttachedVfxPrefab: {fileID: 0}
+    weaknessSkullBurstVfxPrefab: {fileID: 0}
     weaknessExplosionDelay: 0
     weaknessExplosionDamage: 0
     stormSlowPerHit: 0
@@ -639,6 +661,7 @@ MonoBehaviour:
     rainManaPerTarget: 0
     rainMaxCircles: 0
     rainBladeInterval: 0
+    rainDamagePerMana: 0
     rainCircleVfxPrefab: {fileID: 0}
     rainFocusSpeed: 0
     rainFocusMinRadius: 0
@@ -702,6 +725,10 @@ MonoBehaviour:
     beamVfxPrefab: {fileID: 6732471934192075735, guid: b88910d9f3be14d0c9a8ce48380745e7, type: 3}
     beamMaterial: {fileID: 0}
     vfxLifetime: 1.5
+    impactVfxScale: 0
+    impactHoldSeconds: 0
+    impactFadeSeconds: 0
+    impactFadePlaybackSpeed: 0
     utilityVfxPrefab: {fileID: 0}
     flareVfxBackOffset: 0
     flareVfxSpeed: 0
@@ -709,6 +736,7 @@ MonoBehaviour:
     flareVfxBrightness: 0
   - magic: 5
     weaknessAttachedVfxPrefab: {fileID: 0}
+    weaknessSkullBurstVfxPrefab: {fileID: 0}
     weaknessExplosionDelay: 0
     weaknessExplosionDamage: 0
     stormSlowPerHit: 0
@@ -768,6 +796,7 @@ MonoBehaviour:
     rainManaPerTarget: 0
     rainMaxCircles: 0
     rainBladeInterval: 0
+    rainDamagePerMana: 0
     rainCircleVfxPrefab: {fileID: 0}
     rainFocusSpeed: 0
     rainFocusMinRadius: 0
@@ -831,6 +860,10 @@ MonoBehaviour:
     beamVfxPrefab: {fileID: 0}
     beamMaterial: {fileID: 0}
     vfxLifetime: 1.5
+    impactVfxScale: 0
+    impactHoldSeconds: 0
+    impactFadeSeconds: 0
+    impactFadePlaybackSpeed: 0
     utilityVfxPrefab: {fileID: 0}
     flareVfxBackOffset: 0
     flareVfxSpeed: 0
@@ -838,6 +871,7 @@ MonoBehaviour:
     flareVfxBrightness: 0
   - magic: 7
     weaknessAttachedVfxPrefab: {fileID: 0}
+    weaknessSkullBurstVfxPrefab: {fileID: 0}
     weaknessExplosionDelay: 0
     weaknessExplosionDamage: 0
     stormSlowPerHit: 0
@@ -898,6 +932,7 @@ MonoBehaviour:
     rainManaPerTarget: 0
     rainMaxCircles: 0
     rainBladeInterval: 0
+    rainDamagePerMana: 0
     rainCircleVfxPrefab: {fileID: 0}
     rainFocusSpeed: 0
     rainFocusMinRadius: 0
@@ -972,6 +1007,7 @@ MonoBehaviour:
     flareVfxBrightness: 0
   - magic: 6
     weaknessAttachedVfxPrefab: {fileID: 0}
+    weaknessSkullBurstVfxPrefab: {fileID: 0}
     weaknessExplosionDelay: 0
     weaknessExplosionDamage: 0
     stormSlowPerHit: 0
@@ -1032,6 +1068,7 @@ MonoBehaviour:
     rainManaPerTarget: 0
     rainMaxCircles: 2
     rainBladeInterval: 0
+    rainDamagePerMana: 0
     rainCircleVfxPrefab: {fileID: 0}
     rainFocusSpeed: 0
     rainFocusMinRadius: 0
@@ -1095,6 +1132,10 @@ MonoBehaviour:
     beamVfxPrefab: {fileID: 0}
     beamMaterial: {fileID: 0}
     vfxLifetime: 1.5
+    impactVfxScale: 1.3
+    impactHoldSeconds: 0.12
+    impactFadeSeconds: 0.6
+    impactFadePlaybackSpeed: 0.35
     utilityVfxPrefab: {fileID: 0}
     flareVfxBackOffset: 0
     flareVfxSpeed: 0
@@ -1102,6 +1143,7 @@ MonoBehaviour:
     flareVfxBrightness: 0
   - magic: 8
     weaknessAttachedVfxPrefab: {fileID: 0}
+    weaknessSkullBurstVfxPrefab: {fileID: 18690301770126129, guid: 39ce1070a271c5e48b59e1b85b36f821, type: 3}
     weaknessExplosionDelay: 1
     weaknessExplosionDamage: 30
     stormSlowPerHit: 0
@@ -1163,6 +1205,7 @@ MonoBehaviour:
     rainManaPerTarget: 0
     rainMaxCircles: 2
     rainBladeInterval: 0
+    rainDamagePerMana: 0
     rainCircleVfxPrefab: {fileID: 0}
     rainFocusSpeed: 0
     rainFocusMinRadius: 0
@@ -1226,13 +1269,18 @@ MonoBehaviour:
     beamVfxPrefab: {fileID: 0}
     beamMaterial: {fileID: 2100000, guid: cd4984a52a6ec044daaf153c688fa81a, type: 2}
     vfxLifetime: 1.5
-    utilityVfxPrefab: {fileID: 0}
+    impactVfxScale: 0
+    impactHoldSeconds: 0
+    impactFadeSeconds: 0
+    impactFadePlaybackSpeed: 0
+    utilityVfxPrefab: {fileID: 6515442655637478309, guid: f0134cf6d91885a4fae9131efa88650d, type: 3}
     flareVfxBackOffset: 0
     flareVfxSpeed: 0
     flareVfxScale: 0
     flareVfxBrightness: 0
   - magic: 9
     weaknessAttachedVfxPrefab: {fileID: 0}
+    weaknessSkullBurstVfxPrefab: {fileID: 0}
     weaknessExplosionDelay: 0
     weaknessExplosionDamage: 0
     stormSlowPerHit: 0
@@ -1294,6 +1342,7 @@ MonoBehaviour:
     rainManaPerTarget: 0
     rainMaxCircles: 2
     rainBladeInterval: 0
+    rainDamagePerMana: 0
     rainCircleVfxPrefab: {fileID: 0}
     rainFocusSpeed: 0
     rainFocusMinRadius: 0
@@ -1357,6 +1406,10 @@ MonoBehaviour:
     beamVfxPrefab: {fileID: 0}
     beamMaterial: {fileID: 0}
     vfxLifetime: 1.5
+    impactVfxScale: 0
+    impactHoldSeconds: 0
+    impactFadeSeconds: 0
+    impactFadePlaybackSpeed: 0
     utilityVfxPrefab: {fileID: 0}
     flareVfxBackOffset: 0
     flareVfxSpeed: 0
@@ -1364,6 +1417,7 @@ MonoBehaviour:
     flareVfxBrightness: 0
   - magic: 10
     weaknessAttachedVfxPrefab: {fileID: 0}
+    weaknessSkullBurstVfxPrefab: {fileID: 0}
     weaknessExplosionDelay: 0
     weaknessExplosionDamage: 0
     stormSlowPerHit: 0
@@ -1424,6 +1478,7 @@ MonoBehaviour:
     rainManaPerTarget: 0
     rainMaxCircles: 0
     rainBladeInterval: 0
+    rainDamagePerMana: 0
     rainCircleVfxPrefab: {fileID: 0}
     rainFocusSpeed: 0
     rainFocusMinRadius: 0
@@ -1498,6 +1553,7 @@ MonoBehaviour:
     flareVfxBrightness: 0
   - magic: 11
     weaknessAttachedVfxPrefab: {fileID: 0}
+    weaknessSkullBurstVfxPrefab: {fileID: 0}
     weaknessExplosionDelay: 0
     weaknessExplosionDamage: 0
     stormSlowPerHit: 0
@@ -1560,6 +1616,7 @@ MonoBehaviour:
     rainManaPerTarget: 0
     rainMaxCircles: 0
     rainBladeInterval: 0
+    rainDamagePerMana: 0
     rainCircleVfxPrefab: {fileID: 0}
     rainFocusSpeed: 0
     rainFocusMinRadius: 0
@@ -1623,6 +1680,10 @@ MonoBehaviour:
     beamVfxPrefab: {fileID: 0}
     beamMaterial: {fileID: 0}
     vfxLifetime: 3
+    impactVfxScale: 0
+    impactHoldSeconds: 0
+    impactFadeSeconds: 0
+    impactFadePlaybackSpeed: 0
     utilityVfxPrefab: {fileID: 0}
     flareVfxBackOffset: 0.7
     flareVfxSpeed: 14
@@ -1630,6 +1691,7 @@ MonoBehaviour:
     flareVfxBrightness: 2
   - magic: 12
     weaknessAttachedVfxPrefab: {fileID: 0}
+    weaknessSkullBurstVfxPrefab: {fileID: 0}
     weaknessExplosionDelay: 0
     weaknessExplosionDamage: 0
     stormSlowPerHit: 0
@@ -1691,6 +1753,7 @@ MonoBehaviour:
     rainManaPerTarget: 0
     rainMaxCircles: 0
     rainBladeInterval: 0
+    rainDamagePerMana: 0
     rainCircleVfxPrefab: {fileID: 0}
     rainFocusSpeed: 0
     rainFocusMinRadius: 0
@@ -1754,6 +1817,10 @@ MonoBehaviour:
     beamVfxPrefab: {fileID: 0}
     beamMaterial: {fileID: 0}
     vfxLifetime: 1.2
+    impactVfxScale: 0
+    impactHoldSeconds: 0
+    impactFadeSeconds: 0
+    impactFadePlaybackSpeed: 0
     utilityVfxPrefab: {fileID: 0}
     flareVfxBackOffset: 0
     flareVfxSpeed: 0
@@ -1761,6 +1828,7 @@ MonoBehaviour:
     flareVfxBrightness: 0
   - magic: 13
     weaknessAttachedVfxPrefab: {fileID: 0}
+    weaknessSkullBurstVfxPrefab: {fileID: 0}
     weaknessExplosionDelay: 0
     weaknessExplosionDamage: 0
     stormSlowPerHit: 0
@@ -1821,6 +1889,7 @@ MonoBehaviour:
     rainManaPerTarget: 0
     rainMaxCircles: 0
     rainBladeInterval: 0
+    rainDamagePerMana: 0
     rainCircleVfxPrefab: {fileID: 0}
     rainFocusSpeed: 0
     rainFocusMinRadius: 0
@@ -1884,6 +1953,10 @@ MonoBehaviour:
     beamVfxPrefab: {fileID: 0}
     beamMaterial: {fileID: 0}
     vfxLifetime: 3
+    impactVfxScale: 0
+    impactHoldSeconds: 0
+    impactFadeSeconds: 0
+    impactFadePlaybackSpeed: 0
     utilityVfxPrefab: {fileID: 0}
     flareVfxBackOffset: 0.7
     flareVfxSpeed: 14
@@ -1891,6 +1964,7 @@ MonoBehaviour:
     flareVfxBrightness: 2
   - magic: 14
     weaknessAttachedVfxPrefab: {fileID: 0}
+    weaknessSkullBurstVfxPrefab: {fileID: 0}
     weaknessExplosionDelay: 0
     weaknessExplosionDamage: 0
     stormSlowPerHit: 0.05
@@ -1949,6 +2023,7 @@ MonoBehaviour:
     rainManaPerTarget: 0
     rainMaxCircles: 2
     rainBladeInterval: 0
+    rainDamagePerMana: 0
     rainCircleVfxPrefab: {fileID: 0}
     rainFocusSpeed: 0
     rainFocusMinRadius: 0
@@ -2012,6 +2087,10 @@ MonoBehaviour:
     beamVfxPrefab: {fileID: 0}
     beamMaterial: {fileID: 0}
     vfxLifetime: 1.5
+    impactVfxScale: 0
+    impactHoldSeconds: 0
+    impactFadeSeconds: 0
+    impactFadePlaybackSpeed: 0
     utilityVfxPrefab: {fileID: 0}
     flareVfxBackOffset: 0.7
     flareVfxSpeed: 14
@@ -2019,6 +2098,7 @@ MonoBehaviour:
     flareVfxBrightness: 2
   - magic: 15
     weaknessAttachedVfxPrefab: {fileID: 0}
+    weaknessSkullBurstVfxPrefab: {fileID: 0}
     weaknessExplosionDelay: 0
     weaknessExplosionDamage: 0
     stormSlowPerHit: 0
@@ -2079,6 +2159,7 @@ MonoBehaviour:
     rainManaPerTarget: 0
     rainMaxCircles: 0
     rainBladeInterval: 0
+    rainDamagePerMana: 0
     rainCircleVfxPrefab: {fileID: 0}
     rainFocusSpeed: 0
     rainFocusMinRadius: 0
@@ -2142,6 +2223,10 @@ MonoBehaviour:
     beamVfxPrefab: {fileID: 0}
     beamMaterial: {fileID: 0}
     vfxLifetime: 1.5
+    impactVfxScale: 0
+    impactHoldSeconds: 0
+    impactFadeSeconds: 0
+    impactFadePlaybackSpeed: 0
     utilityVfxPrefab: {fileID: 0}
     flareVfxBackOffset: 0.7
     flareVfxSpeed: 14
@@ -2149,6 +2234,7 @@ MonoBehaviour:
     flareVfxBrightness: 2
   - magic: 16
     weaknessAttachedVfxPrefab: {fileID: 0}
+    weaknessSkullBurstVfxPrefab: {fileID: 0}
     weaknessExplosionDelay: 0
     weaknessExplosionDamage: 0
     stormSlowPerHit: 0
@@ -2210,6 +2296,7 @@ MonoBehaviour:
     rainManaPerTarget: 0
     rainMaxCircles: 2
     rainBladeInterval: 0
+    rainDamagePerMana: 0
     rainCircleVfxPrefab: {fileID: 0}
     rainFocusSpeed: 0
     rainFocusMinRadius: 0
@@ -2273,6 +2360,10 @@ MonoBehaviour:
     beamVfxPrefab: {fileID: 0}
     beamMaterial: {fileID: 0}
     vfxLifetime: 1.5
+    impactVfxScale: 0
+    impactHoldSeconds: 0
+    impactFadeSeconds: 0
+    impactFadePlaybackSpeed: 0
     utilityVfxPrefab: {fileID: 0}
     flareVfxBackOffset: 0.7
     flareVfxSpeed: 14
@@ -2280,6 +2371,7 @@ MonoBehaviour:
     flareVfxBrightness: 2
   - magic: 17
     weaknessAttachedVfxPrefab: {fileID: 0}
+    weaknessSkullBurstVfxPrefab: {fileID: 0}
     weaknessExplosionDelay: 0
     weaknessExplosionDamage: 0
     stormSlowPerHit: 0
@@ -2403,6 +2495,10 @@ MonoBehaviour:
     beamVfxPrefab: {fileID: 0}
     beamMaterial: {fileID: 0}
     vfxLifetime: 3
+    impactVfxScale: 0
+    impactHoldSeconds: 0
+    impactFadeSeconds: 0
+    impactFadePlaybackSpeed: 0
     utilityVfxPrefab: {fileID: 0}
     flareVfxBackOffset: 0.7
     flareVfxSpeed: 14

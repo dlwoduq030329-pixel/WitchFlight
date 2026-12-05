@@ -992,7 +992,16 @@ public partial class MagicProjectile : NetworkBehaviour
         // Blade focus swords strike with the same "ching" they were summoned with.
         if (FocusedBlade) FocusedBladeHitVisual.Play(position, 1f, VisionEmpowered);
         // The delayed curse burst (a victim was marked) bursts out as skulls, like the spell icon.
-        if (magic == MagicType.Curse && weaknessVictimId.IsValid) CurseSkullBurst.Play(position, PresentationStats.radius, VisionEmpowered);
+        if (magic == MagicType.Curse && weaknessVictimId.IsValid)
+        {
+            MagicStatEntry skullStats = PresentationStats;
+            if (skullStats.weaknessSkullBurstVfxPrefab != null)
+            {
+                GameObject skullView = CombatPresentation.InstantiateVfx(skullStats.weaknessSkullBurstVfxPrefab, position, Quaternion.identity, null, null, VisionEmpowered);
+                if (skullView != null) MagicVfxPool.Release(skullView, Mathf.Max(0.05f, skullStats.vfxLifetime));
+            }
+            else CurseSkullBurst.Play(position, skullStats.radius, VisionEmpowered);
+        }
     }
 
     private void ClearWeaknessVfx()
