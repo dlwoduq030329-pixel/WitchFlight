@@ -1322,7 +1322,7 @@ public partial class Player : NetworkBehaviour, IAfterRender, IBeforeAllTicks, I
         if (CurrentMagicSlot == 0) { ClearLockTargetInternal(); return; }
         if (stats.magic == MagicType.BladeRain)
         {
-            if (held && !stats.focusedBlade && !RainCharging && !RainFiring) { SetInputLockTarget(data.lockTarget); UpdateLockCharge(); }
+            if (held && !RainCharging && !RainFiring) { SetInputLockTarget(data.lockTarget); UpdateLockCharge(); }
             if (released) ClearLockTargetInternal(false);
             return;
         }

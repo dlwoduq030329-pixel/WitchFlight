@@ -112,6 +112,8 @@ public struct MagicStatEntry
     [Min(1f)] public float rainManaPerTarget;
     [Range(2, 16)] public int rainMaxCircles;
     [Min(.01f)] public float rainBladeInterval;
+    [Tooltip("칼날비 총 피해량 = 실제 소모 마나 × 이 값. 대상 칼날들에 균등 분배됩니다.")]
+    [Min(0f)] public float rainDamagePerMana;
     public GameObject rainCircleVfxPrefab;
 
     [Header("Blade focus (second perk): charge and release")]
@@ -230,6 +232,14 @@ public struct MagicStatEntry
     [SerializeField] public Material beamMaterial;
     [Tooltip("록온 완료/시전/적중 VFX 유지 시간(초). 록온 완료 VFX는 발사/취소 시 먼저 제거됩니다. Flare는 등 뒤 분출 시간이며 추적 해제/무적 지속 시간이 아닙니다.")]
     [Min(0.05f)] public float vfxLifetime;
+    [Tooltip("적중 VFX 크기 배율. 0이면 1(원래 크기)로 처리합니다.")]
+    [Min(0f)] public float impactVfxScale;
+    [Tooltip("적중 VFX를 원래 속도로 재생하는 시간(초). 이후 서서히 희미해집니다. 사라지는 시간이 0이면 사용하지 않습니다.")]
+    [Min(0f)] public float impactHoldSeconds;
+    [Tooltip("적중 VFX가 서서히 희미해지며 사라지는 시간(초). 0이면 기존처럼 vfxLifetime 뒤 바로 제거합니다.")]
+    [Min(0f)] public float impactFadeSeconds;
+    [Tooltip("희미해지는 동안의 파티클 재생 속도 배율(0~1). 낮을수록 더 오래 남습니다. 0이면 1로 처리합니다.")]
+    [Range(0f, 1f)] public float impactFadePlaybackSpeed;
 
     [Header("Flare / Smoke (visual-only prefabs, optional)")]
     [Tooltip("플레어는 +Z로 지속 분출하는 VFX(등 뒤를 따라가며 ParticleSystem을 World 공간으로 재생). 연막은 반경 1인 VFX(서버 반경에 맞춰 확대). 비우면 기본 파티클을 생성합니다.")]
@@ -389,7 +399,8 @@ public sealed class MagicStatTable : ScriptableObject
             case MagicType.Vision:
                 e.effect = MagicEffectKind.DirectDamage; e.damage = 25; e.apCost = 30;
                 e.range = 150f; e.cooldownSeconds = 2f; e.projectileRadius = 0; e.hitscanRadius = 0.3f;
-                e.description = "긴 사거리의 즉발 광선을 발사합니다. 연속 명중으로 적을 압박합니다."; break;
+                e.description = "긴 사거리의 즉발 광선을 발사합니다. 연속 명중으로 적을 압박합니다.";
+                e.impactVfxScale = 1.3f; e.impactHoldSeconds = .12f; e.impactFadeSeconds = .6f; e.impactFadePlaybackSpeed = .35f; break;
             case MagicType.Thunder:
                 e.effect = MagicEffectKind.DelayedArea; e.damage = 120; e.apCost = 65;
                 e.range = 300f; e.cooldownSeconds = 7; e.radius = 20;
@@ -409,7 +420,8 @@ public sealed class MagicStatTable : ScriptableObject
             case MagicType.Dark:
                 e.effect = MagicEffectKind.LifeSteal; e.damage = 70; e.healthCost = 30; e.healOnHit = 40;
                 e.range = 130f; e.cooldownSeconds = 2f; e.projectileRadius = 0; e.hitscanRadius = 0.3f;
-                e.description = "체력 30을 소모하는 즉발 공격. 적에게 피해를 입히면 체력 40을 회복합니다."; break;
+                e.description = "체력 30을 소모하는 즉발 공격. 적에게 피해를 입히면 체력 40을 회복합니다.";
+                e.impactVfxScale = 1.3f; e.impactHoldSeconds = .12f; e.impactFadeSeconds = .6f; e.impactFadePlaybackSpeed = .35f; break;
             case MagicType.Healing:
                 e.effect = MagicEffectKind.Healing; e.range = 200f; e.healing = 40; e.apCost = 20; e.cooldownSeconds = 18;
                 e.description = "전방의 아군을 즉시 지정해 체력 40을 회복합니다. 지정한 아군이 없으면 자신을 회복합니다."; break;
@@ -421,18 +433,19 @@ public sealed class MagicStatTable : ScriptableObject
                 e.description = "록온 후 유도 마법을 발사합니다. 피해 없이 3초 동안 적의 이동을 막습니다."; break;
             case MagicType.Curse:
                 e.displayName = "쇠약";
-                e.effect = MagicEffectKind.DirectDamage; e.range = 50f; e.damage = 30;
+                e.effect = MagicEffectKind.DirectDamage; e.range = 130f; e.damage = 30;
                 e.apCost = 40; e.cooldownSeconds = 6; e.lockChargeSeconds = .8f;
                 e.requiresTarget = e.requiresFullLock = true;
                 e.projectileSpeed = 100; e.projectileTurnSpeed = 180; e.projectileRadius = .12f;
-                e.effectDuration = 4; e.woundHealingMultiplier = .5f; e.radius = 10;
+                e.effectDuration = 4; e.woundHealingMultiplier = .5f; e.radius = 15;
                 e.weaknessExplosionDelay = 1; e.weaknessExplosionDamage = 30;
-                e.description = "록온 적중 시 피해 30과 4초간 치유 감소 50%. 1초 뒤 반경 10에 피해 30과 같은 치유 감소를 적용합니다."; break;
+                e.description = "록온 적중 시 피해 30과 4초간 치유 감소 50%. 1초 뒤 반경 15에 피해 30과 같은 치유 감소를 적용합니다."; break;
             case MagicType.Razier:
                 e.displayName = "치유 광선";
                 e.effect = MagicEffectKind.DirectDamage; e.range = 100f; e.damage = 35; e.healing = 20;
                 e.apCost = 35; e.cooldownSeconds = 2.5f; e.projectileSpeed = 0; e.projectileRadius = 0; e.hitscanRadius = 0.9f; e.allyHitscanRadius = 2.4f;
-                e.description = "조준 방향으로 단발 광선을 발사합니다. 적에게 피해 35, 아군에게 회복 20을 줍니다."; break;
+                e.description = "조준 방향으로 단발 광선을 발사합니다. 적에게 피해 35, 아군에게 회복 20을 줍니다.";
+                e.impactVfxScale = 1.3f; e.impactHoldSeconds = .12f; e.impactFadeSeconds = .6f; e.impactFadePlaybackSpeed = .35f; break;
             case MagicType.Flare:
                 e.flareBurstInterval = .5f; e.flareAttractionRadius = 30f;
                 e.effect = MagicEffectKind.Flare; e.apCost = 50; e.cooldownSeconds = 6; e.effectDuration = 3f;
@@ -443,12 +456,12 @@ public sealed class MagicStatTable : ScriptableObject
                 e.description = "0.5초마다 후방 세 갈래로 플레어를 방출합니다. 개별 플레어가 나를 추적하는 마법을 유인하고 접촉하면 파괴합니다. 지속시간 동안 이동속도 10% 증가."; break;
             case MagicType.BladeRain:
                 e.displayName = "칼날비";
-                e.description = "첫 록온은 무료입니다. 이후 누르는 동안 초당 마나 5를 충전하고, 놓으면 기본 마나 50을 소모해 발사합니다. 실제 소모 마나의 절반을 남은 대상들에게 나눕니다.";
+                e.description = "첫 록온은 무료입니다. 이후 누르는 동안 초당 마나 10을 충전하고, 놓으면 발사합니다. 실제 소모 마나만큼의 피해를 남은 대상들에게 나눕니다.";
                 e.effect = MagicEffectKind.BladeRain; e.range = 150f;
-                e.apCost = 50f; e.cooldownSeconds = 8f; e.lockChargeSeconds = .8f;
+                e.apCost = 0f; e.cooldownSeconds = 8f; e.lockChargeSeconds = .8f;
                 e.requiresTarget = e.requiresFullLock = true;
-                e.rainManaPerSecond = 5f; e.rainManaPerCircle = 25f; e.rainManaPerTarget = 50f;
-                e.rainMaxCircles = 16; e.rainBladeInterval = .06f;
+                e.rainManaPerSecond = 10f; e.rainManaPerCircle = 25f; e.rainManaPerTarget = 50f;
+                e.rainMaxCircles = 16; e.rainBladeInterval = .06f; e.rainDamagePerMana = 1f;
                 e.rainFocusSpeed = 250f; e.rainFocusMinRadius = .3f; e.rainFocusMaxRadius = 2.4f;
                 e.rainFocusMinScale = 1f; e.rainFocusMaxScale = 8f; e.rainFocusHeadMultiplier = 2f;
                 e.projectileSpeed = 100f; e.projectileTurnSpeed = 240f;

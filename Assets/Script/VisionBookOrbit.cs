@@ -540,15 +540,15 @@ internal sealed class VisionEmpoweredElectricity
     private readonly float[] pathStart = new float[Slots], pathEnd = new float[Slots], reach = new float[Slots];
     private readonly Material material;
     private Material auraMaterial;
-    private Mesh auraMesh;
-    private Vector3[] auraRestVertices, auraDeformedVertices;
-    private static readonly int AuraTintId = Shader.PropertyToID("_AuraTint"), AuraBlueId = Shader.PropertyToID("_AuraBlue"),
-        AuraClockId = Shader.PropertyToID("_AuraClock"), AuraOpacityId = Shader.PropertyToID("_AuraOpacity");
+    private ParticleSystem auraStrands;
+    private ParticleSystem.Particle[] strandBuffer;
+    private float strandBudget;
+    private int strandSequence;
+    private Vector3 flowDirection = Vector3.up, flowDirectionVelocity;
     private readonly Player auraPlayer;
-    private Transform auraVeil;
     private VisionWandFocus wandFocus;
     private float auraElapsed, moteBudget;
-    private Vector3 previousAuraPosition, auraBend, auraBendVelocity;
+    private Vector3 previousAuraPosition;
     private bool hasAuraPosition;
     private ParticleSystem auraMotes;
     private Material moteMaterial;
@@ -609,38 +609,50 @@ internal sealed class VisionEmpoweredElectricity
         var flowShader = Resources.Load<Shader>("VisionPageEnergy");
         if (flowShader != null)
         {
+            // Soft energy strands: particles leave the body surface and draw tapered ribbons that sway as they flow.
+            // Simulated in the character's space, so a strand's shape comes only from the steered flow, never from
+            // being left behind in the world at flight speed.
             auraMaterial = new Material(flowShader);
-            auraMaterial.SetFloat("_Aura", 1f);
-            // One continuous open veil, no disconnected billboards or moving tufts.
-            const int columns = 64, rows = 16;
-            var vertices = new Vector3[(columns+1)*(rows+1)];
-            var uv = new Vector2[vertices.Length];
-            var colors = new Color[vertices.Length];
-            var triangles = new int[columns*rows*6];
-            int ti = 0;
-            for (int y = 0; y <= rows; y++)
-            for (int x = 0; x <= columns; x++)
-            {
-                float h = y/(float)rows, angle = x/(float)columns*Mathf.PI*2;
-                float radius = .3f + Mathf.Sin(h*Mathf.PI*.7f)*.23f;
-                int v = y*(columns+1)+x;
-                vertices[v] = new Vector3(Mathf.Cos(angle)*radius,h,Mathf.Sin(angle)*radius);
-                uv[v] = new Vector2(h,x/(float)columns); colors[v] = Color.white;
-                if (y == rows || x == columns) continue;
-                triangles[ti++] = v; triangles[ti++] = v+columns+1; triangles[ti++] = v+1;
-                triangles[ti++] = v+1; triangles[ti++] = v+columns+1; triangles[ti++] = v+columns+2;
-            }
-            auraRestVertices = vertices; auraDeformedVertices = new Vector3[vertices.Length];
-            auraMesh = new Mesh { name = "Continuous rising energy veil" };
-            auraMesh.MarkDynamic();
-            auraMesh.vertices = vertices; auraMesh.uv = uv; auraMesh.colors = colors; auraMesh.triangles = triangles;
-            auraMesh.bounds = new Bounds(new Vector3(0,.5f,0),new Vector3(6,6,6));
-            var go = new GameObject("Continuous rising body aura");
-            auraVeil = go.transform; auraVeil.SetParent(root,false);
-            go.AddComponent<MeshFilter>().sharedMesh = auraMesh;
-            var renderer = go.AddComponent<MeshRenderer>(); renderer.sharedMaterial = auraMaterial;
-            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            renderer.receiveShadows = false;
+            auraMaterial.SetFloat("_Steady", 1f);
+            var go = new GameObject("Flowing body energy strands");
+            go.transform.SetParent(root,false);
+            auraStrands = go.AddComponent<ParticleSystem>();
+            auraStrands.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+            var strandMain = auraStrands.main;
+            strandMain.playOnAwake = false; strandMain.loop = true; strandMain.maxParticles = 96;
+            strandMain.simulationSpace = ParticleSystemSimulationSpace.Local;
+            strandMain.scalingMode = ParticleSystemScalingMode.Hierarchy;
+            strandMain.startSpeed = 0;
+            var strandEmission = auraStrands.emission; strandEmission.enabled = false;
+            var strandShape = auraStrands.shape; strandShape.enabled = false;
+            var strandFade = auraStrands.colorOverLifetime; strandFade.enabled = true;
+            var strandGradient = new Gradient();
+            strandGradient.SetKeys(new[] {new GradientColorKey(Color.white,0),new GradientColorKey(Color.white,1)},
+                new[] {new GradientAlphaKey(0,0),new GradientAlphaKey(1,.18f),new GradientAlphaKey(.75f,.6f),new GradientAlphaKey(0,1)});
+            strandFade.color = strandGradient;
+            var trails = auraStrands.trails;
+            trails.enabled = true;
+            trails.mode = ParticleSystemTrailMode.PerParticle;
+            trails.lifetime = .5f;
+            trails.minVertexDistance = .035f;
+            trails.worldSpace = false;
+            trails.dieWithParticles = true;
+            trails.inheritParticleColor = true;
+            trails.sizeAffectsWidth = true;
+            trails.textureMode = ParticleSystemTrailTextureMode.Stretch;
+            trails.widthOverTrail = new ParticleSystem.MinMaxCurve(1f,
+                new AnimationCurve(new Keyframe(0f,.2f), new Keyframe(.28f,1f), new Keyframe(1f,0f)));
+            var trailFade = new Gradient();
+            trailFade.SetKeys(new[] {new GradientColorKey(Color.white,0),new GradientColorKey(Color.white,1)},
+                new[] {new GradientAlphaKey(1,0),new GradientAlphaKey(.6f,.55f),new GradientAlphaKey(0,1)});
+            trails.colorOverTrail = trailFade;
+            var strandRenderer = auraStrands.GetComponent<ParticleSystemRenderer>();
+            strandRenderer.renderMode = ParticleSystemRenderMode.None;
+            strandRenderer.trailMaterial = auraMaterial;
+            strandRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            strandRenderer.receiveShadows = false;
+            auraStrands.Play();
+            strandBuffer = new ParticleSystem.Particle[strandMain.maxParticles];
             moteMaterial = new Material(flowShader); moteMaterial.SetFloat("_Mote",1f);
             var motes = new GameObject("Floating aura light specks"); motes.transform.SetParent(root,false);
             auraMotes = motes.AddComponent<ParticleSystem>();
@@ -808,42 +820,66 @@ internal sealed class VisionEmpoweredElectricity
         for (int i = Arcs; i < Slots; i++) cores[i].enabled = halos[i].enabled = false;
         if (auraMaterial == null) CreateRisingAura();
         auraElapsed += Time.deltaTime;
-        if (auraVeil == null) return;
-        auraVeil.SetPositionAndRotation(Anchor(7)-Vector3.up*.55f,Quaternion.identity);
-        auraVeil.localScale = new Vector3(s.chargedEnergyWidth/.7f,s.chargedEnergyHeight,s.chargedEnergyWidth/.7f);
-        auraMaterial.SetColor(AuraTintId,s.chargedAuraColor*s.chargedAuraIntensity);
-        auraMaterial.SetColor(AuraBlueId,s.arcaneBlueColor*s.chargedAuraIntensity);
-        auraMaterial.SetFloat(AuraClockId,auraElapsed*s.chargedEnergyRiseSpeed/Mathf.Max(.1f,s.chargedEnergyHeight));
+        if (auraStrands == null) return;
         Vector3 delta = hasAuraPosition ? owner.position-previousAuraPosition : Vector3.zero;
         bool teleported = delta.sqrMagnitude > 100f;
         Vector3 velocity = teleported ? Vector3.zero : delta/Mathf.Max(.001f,Time.deltaTime);
         if (!teleported && auraPlayer != null && auraPlayer.Object != null && auraPlayer.Object.IsValid)
             velocity = auraPlayer.FlightVisualVelocity;
         previousAuraPosition = owner.position; hasAuraPosition = true;
-        if (teleported) { auraBend = auraBendVelocity = Vector3.zero; auraMotes.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear); }
-        Vector3 targetBend = Vector3.ClampMagnitude(-velocity*s.chargedAuraDrag,s.chargedAuraMaxBend);
-        auraBend = Vector3.SmoothDamp(auraBend,targetBend,ref auraBendVelocity,.2f,Mathf.Infinity,Time.deltaTime);
-        // Deform the actual mesh, including its visible lower half. No per-frame arrays.
-        // The offset depends only on the vertex height, so it is computed once per ring
-        // (every vertex of a ring shares the exact same h) with one cached world-to-local matrix.
-        Matrix4x4 toLocal = auraVeil.worldToLocalMatrix;
-        float offsetHeight = float.NaN;
-        Vector3 offset = Vector3.zero;
-        for (int i = 0; i < auraRestVertices.Length; i++)
+        if (teleported)
         {
-            Vector3 rest = auraRestVertices[i];
-            float h = rest.y;
-            if (h != offsetHeight)
-            {
-                float weight = Mathf.SmoothStep(0f,1f,Mathf.Clamp01(h/.65f));
-                Vector3 sway = new Vector3(Mathf.Sin(auraElapsed*2.3f-h*4f),0,Mathf.Cos(auraElapsed*1.7f-h*3f))*.045f;
-                offset = toLocal.MultiplyVector((auraBend+sway)*weight);
-                offsetHeight = h;
-            }
-            auraDeformedVertices[i] = rest + offset;
+            flowDirection = Vector3.up; flowDirectionVelocity = Vector3.zero;
+            auraStrands.Clear(); auraMotes?.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
         }
-        auraMesh.vertices = auraDeformedVertices;
-        auraMaterial.SetFloat(AuraOpacityId,s.chargedAuraOpacity);
+        // Still: the energy rises. Moving: it streams away opposite the travel direction, like it is swept by wind.
+        float speed = velocity.magnitude;
+        float moving = Mathf.SmoothStep(0f,1f,Mathf.Clamp01(speed/Mathf.Max(.1f,s.chargedFlowFullSpeed)));
+        Vector3 trailing = speed > .01f ? -velocity/speed : Vector3.up;
+        Vector3 target = Vector3.Lerp(Vector3.up, trailing, moving*.9f);
+        if (target.sqrMagnitude < .0001f) target = Vector3.ProjectOnPlane(owner.forward, trailing) - owner.forward * .1f;
+        flowDirection = Vector3.SmoothDamp(flowDirection, target.normalized, ref flowDirectionVelocity, .16f, Mathf.Infinity, Time.deltaTime);
+        if (flowDirection.sqrMagnitude < .0001f) flowDirection = Vector3.up;
+        flowDirection.Normalize();
+        float flowSpeed = s.chargedEnergyRiseSpeed * Mathf.Lerp(1f, s.chargedFlowMoveSpeedMultiplier, moving);
+        float lifetime = Mathf.Clamp(s.chargedEnergyHeight/Mathf.Max(.1f,s.chargedEnergyRiseSpeed), .3f, 2f);
+        Transform frame = auraStrands.transform;
+        Vector3 hips = Anchor(7), chest = Anchor(0), spine = chest - hips;
+        if (!auraStrands.isPlaying) auraStrands.Play();
+        strandBudget = Mathf.Min(4f, strandBudget + Time.deltaTime*s.chargedStrandRate);
+        while (strandBudget >= 1f)
+        {
+            strandBudget -= 1f;
+            int index = strandSequence++;
+            float along = Mathf.Repeat(index*.618034f,1f), angle = index*2.39996f, pick = Mathf.Repeat(index*.41421f,1f);
+            Vector3 around = owner.right*Mathf.Cos(angle) + owner.forward*Mathf.Sin(angle);
+            Vector3 world = Vector3.Lerp(hips - spine*.45f, chest + spine*.35f, along) + around*s.chargedEnergyWidth*.4f;
+            Color color = Color.Lerp(s.chargedAuraColor, s.arcaneBlueColor, pick*.65f) * s.chargedAuraIntensity;
+            color.a = Mathf.Clamp01(s.chargedAuraOpacity*1.8f);
+            auraStrands.Emit(new ParticleSystem.EmitParams {
+                position = frame.InverseTransformPoint(world),
+                velocity = frame.InverseTransformVector(flowDirection*flowSpeed + around*.15f),
+                startLifetime = lifetime*Mathf.Lerp(.7f,1.15f,pick),
+                startSize = s.chargedStrandWidth*Mathf.Lerp(.65f,1.35f,Mathf.Repeat(index*.7548f,1f)),
+                startColor = color,
+                randomSeed = (uint)index
+            },1);
+        }
+        // Steer every live strand along the current flow with a slow sinuous sway: "seuk, seuk".
+        Vector3 sideA = Vector3.Cross(flowDirection, owner.right);
+        if (sideA.sqrMagnitude < .01f) sideA = Vector3.Cross(flowDirection, owner.forward);
+        sideA.Normalize();
+        Vector3 sideB = Vector3.Cross(flowDirection, sideA);
+        int count = auraStrands.GetParticles(strandBuffer);
+        for (int i = 0; i < count; i++)
+        {
+            float age = strandBuffer[i].startLifetime - strandBuffer[i].remainingLifetime;
+            float phase = (strandBuffer[i].randomSeed % 997u) * .0631f;
+            float swell = Mathf.Clamp01(age*2.5f);
+            Vector3 sway = (sideA*Mathf.Sin(age*4.2f + phase) + sideB*Mathf.Cos(age*3.1f + phase*1.7f)*.6f) * s.chargedStrandSway * swell;
+            strandBuffer[i].velocity = frame.InverseTransformVector(flowDirection*flowSpeed*Mathf.Lerp(.55f,1.1f,swell) + sway);
+        }
+        if (count > 0) auraStrands.SetParticles(strandBuffer, count);
         if (auraMotes == null) return;
         if (!auraMotes.isPlaying) auraMotes.Play();
         moteBudget = Mathf.Min(4f,moteBudget+Time.deltaTime*s.chargedAuraMoteRate);
@@ -852,11 +888,11 @@ internal sealed class VisionEmpoweredElectricity
             moteBudget -= 1f;
             int index = moteSequence++;
             float angle = index*2.39996f, h = Mathf.Repeat(index*.4142f,1f);
-            Vector3 radial = new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
+            Vector3 radial = owner.right*Mathf.Cos(angle) + owner.forward*Mathf.Sin(angle);
             auraMotes.Emit(new ParticleSystem.EmitParams {
-                position = auraVeil.position + radial*(.35f+h*.22f) + Vector3.up*(h*s.chargedEnergyHeight*.75f) + auraBend*h*h,
-                velocity = Vector3.up*.55f + radial*.08f,
-                startLifetime = Mathf.Min(1.1f,1.5f/Mathf.Max(1f,velocity.magnitude)),
+                position = Vector3.Lerp(hips - spine*.4f, chest + spine*.3f, h) + radial*s.chargedEnergyWidth*.45f + flowDirection*h*.3f,
+                velocity = velocity + flowDirection*flowSpeed*.6f + radial*.08f,
+                startLifetime = Mathf.Lerp(.5f,1.1f,Mathf.Repeat(index*.618f,1f)),
                 startSize = Mathf.Lerp(.018f,.045f,Mathf.Repeat(index*.618f,1f)),
                 startColor = Color.Lerp(s.chargedAuraColor,new Color(.85f,.8f,1f),.7f)*1.3f
             },1);
@@ -870,7 +906,8 @@ internal sealed class VisionEmpoweredElectricity
         pulsesRemaining = 0; nextPulse = Time.time + .1f;
         wandFocus?.Hide();
         auraElapsed = 0f; hasAuraPosition = false;
-        auraBend = auraBendVelocity = Vector3.zero; moteBudget = 0;
+        flowDirection = Vector3.up; flowDirectionVelocity = Vector3.zero; moteBudget = strandBudget = 0;
+        if (auraStrands != null) auraStrands.Clear();
         if (auraMotes != null) auraMotes.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
         root.gameObject.SetActive(false);
     }
@@ -879,7 +916,6 @@ internal sealed class VisionEmpoweredElectricity
         if (root != null) Object.Destroy(root.gameObject);
         if (material != null) Object.Destroy(material);
         if (auraMaterial != null) Object.Destroy(auraMaterial);
-        if (auraMesh != null) Object.Destroy(auraMesh);
         if (moteMaterial != null) Object.Destroy(moteMaterial);
         wandFocus?.Dispose();
     }

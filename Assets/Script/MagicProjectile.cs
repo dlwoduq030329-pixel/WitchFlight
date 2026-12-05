@@ -650,6 +650,8 @@ public partial class MagicProjectile : NetworkBehaviour
                 : stats;
             int hitBefore = directHit.HitSequence;
             directHit.ReceiveMagicHit(hitStats, Shooter, ShooterId, direction, point);
+            if (HasBodyHitVisual(Magic) && directHit.HitSequence != hitBefore)
+                RPC_BodyHit(directHit.Object.Id, point, direction, Magic);
             if (Magic == MagicType.Curse && directHit.HitSequence != hitBefore)
             {
                 weaknessPending = true;
@@ -960,7 +962,7 @@ public partial class MagicProjectile : NetworkBehaviour
         BattleAudio.PlayMagic(MagicType.Ice, MagicSound.FollowUp, caster.MagicCastPosition, caster.transform);
         Player victim = Runner.TryFindObject(victimId, out NetworkObject hit) && hit != null
             ? hit.GetComponent<Player>() : null;
-        iceFollowUpStarted = IceImpactFollowUpVisual.Play(caster, victim, impactPoint, caster.MagicTable, launchInterval, flightSeconds);
+        iceFollowUpStarted = IceImpactFollowUpVisual.Play(caster, victim, impactPoint, caster.MagicTable, launchInterval, flightSeconds, VisionEmpowered);
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -987,6 +989,10 @@ public partial class MagicProjectile : NetworkBehaviour
                 ? shooter.GetComponent<Player>() : null;
             CombatPresentation.ShowImpact(position, magic, caster, VisionEmpowered);
         }
+        // Blade focus swords strike with the same "ching" they were summoned with.
+        if (FocusedBlade) FocusedBladeHitVisual.Play(position, 1f, VisionEmpowered);
+        // The delayed curse burst (a victim was marked) bursts out as skulls, like the spell icon.
+        if (magic == MagicType.Curse && weaknessVictimId.IsValid) CurseSkullBurst.Play(position, PresentationStats.radius, VisionEmpowered);
     }
 
     private void ClearWeaknessVfx()
@@ -1023,6 +1029,12 @@ public partial class MagicProjectile : NetworkBehaviour
                     main.loop = true;
                     particles.Play();
                 }
+            }
+            else if (victim != null && victim.TryGetComponent(out Player cursed))
+            {
+                // Dark vines sweep up and coil around the marked player until the burst.
+                CurseVineVisual.Attach(weaknessAttachedVfx, cursed, PresentationStats.weaknessExplosionDelay,
+                    PresentationStats.radius, VisionEmpowered);
             }
             else
             {

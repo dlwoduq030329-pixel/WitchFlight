@@ -39,11 +39,12 @@ public sealed class IceImpactFollowUpVisual : MonoBehaviour
     private float flightSeconds;
     private int launched, arrived;
     private bool impactPlayed;
+    private bool empowered; // Vision-books empowered ice: shards and the final hit use the empowered violet look.
     private Material ownedMaterial;
     private Mesh ownedMesh;
 
     public static bool Play(Player caster, Player victim, Vector3 hitPoint, MagicStatTable table,
-        float launchInterval = -1f, float flightSeconds = -1f)
+        float launchInterval = -1f, float flightSeconds = -1f, bool empowered = false)
     {
         if (caster == null || table == null || !table.iceImpactFollowUpEnabled) return false;
         var root = new GameObject("Ice confirmed-hit follow-up (8 cosmetic shards)");
@@ -51,6 +52,7 @@ public sealed class IceImpactFollowUpVisual : MonoBehaviour
         var effect = root.AddComponent<IceImpactFollowUpVisual>();
         effect.caster = caster;
         effect.victim = victim;
+        effect.empowered = empowered;
         effect.table = table;
         effect.shardPrefab = table.GetSecondaryProjectileVfx(table.GetStats(MagicType.Ice), true);
         effect.bodyPoint = caster.LockAimPoint; // Explicitly the body, not MagicCastRoot.
@@ -104,7 +106,7 @@ public sealed class IceImpactFollowUpVisual : MonoBehaviour
     {
         if (impactPlayed) return;
         impactPlayed = true;
-        CombatPresentation.ShowImpact(targetPoint, MagicType.Ice, caster);
+        CombatPresentation.ShowImpact(targetPoint, MagicType.Ice, caster, empowered);
         MagicVfxPool.Release(gameObject);
     }
 
@@ -114,7 +116,7 @@ public sealed class IceImpactFollowUpVisual : MonoBehaviour
         Vector3 origin = bodyPoint + radial * Mathf.Max(0f,table.iceImpactRingRadius);
         Vector3 heading = targetPoint-origin;
         Quaternion rotation = heading.sqrMagnitude > .0001f ? Quaternion.LookRotation(heading) : bodyRotation;
-        GameObject view = CombatPresentation.InstantiateVfx(shardPrefab,origin,rotation,transform);
+        GameObject view = CombatPresentation.InstantiateVfx(shardPrefab,origin,rotation,transform,null,empowered);
         if (view == null)
         {
             view = new GameObject("Ice crystal",typeof(MeshFilter),typeof(MeshRenderer));
@@ -140,6 +142,7 @@ public sealed class IceImpactFollowUpVisual : MonoBehaviour
         foreach (ParticleSystem particles in view.GetComponentsInChildren<ParticleSystem>(true))
         { var collision = particles.collision; collision.enabled = false; var trigger = particles.trigger; trigger.enabled = false; }
         view.name = "Clockwise ice shard " + (index+1);
+        if (empowered) VisionEmpoweredVisual.Apply(view,1f);
         Vector3 scale = view.transform.localScale * Mathf.Max(.01f,table.iceImpactShardScale);
         view.transform.localScale = scale;
         shards[index] = new Shard {

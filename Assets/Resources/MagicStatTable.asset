@@ -567,6 +567,10 @@ MonoBehaviour:
     beamVfxPrefab: {fileID: 0}
     beamMaterial: {fileID: 2100000, guid: 2d18ac86c0e61554a9f2667a43cf3596, type: 2}
     vfxLifetime: 1.5
+    impactVfxScale: 1.3
+    impactHoldSeconds: 0.12
+    impactFadeSeconds: 0.6
+    impactFadePlaybackSpeed: 0.35
     utilityVfxPrefab: {fileID: 0}
     flareVfxBackOffset: 0
     flareVfxSpeed: 0
@@ -957,6 +961,10 @@ MonoBehaviour:
     beamVfxPrefab: {fileID: 0}
     beamMaterial: {fileID: 2100000, guid: e9d56d48fa4d43f9a70b169260531a52, type: 2}
     vfxLifetime: 1.5
+    impactVfxScale: 1.3
+    impactHoldSeconds: 0.12
+    impactFadeSeconds: 0.6
+    impactFadePlaybackSpeed: 0.35
     utilityVfxPrefab: {fileID: 0}
     flareVfxBackOffset: 0
     flareVfxSpeed: 0
@@ -1101,7 +1109,7 @@ MonoBehaviour:
     stormSlowSeconds: 0
     displayName: "\uC1E0\uC57D"
     description: "\uB85D\uC628 \uC801\uC911 \uC2DC \uD53C\uD574 30, 4\uCD08\uAC04
-      \uCE58\uC720 \uAC10\uC18C 50%. 1\uCD08 \uB4A4 \uBC18\uACBD 10\uC5D0 \uD53C\uD574
+      \uCE58\uC720 \uAC10\uC18C 50%. 1\uCD08 \uB4A4 \uBC18\uACBD 15\uC5D0 \uD53C\uD574
       30\uACFC \uCE58\uC720 \uAC10\uC18C\uB97C \uC801\uC6A9\uD569\uB2C8\uB2E4."
     icon: {fileID: 21300000, guid: 4d794e788156b404c8d6ae2f9c7bc036, type: 3}
     lockChargeCirclePrefab: {fileID: 575105189756329235, guid: 778ce1572e1133a4bb2424d212225632, type: 3}
@@ -1110,11 +1118,11 @@ MonoBehaviour:
     effect: 0
     displayDamage: 0.5
     displayAimTime: 1
-    displayRange: 0.167
+    displayRange: 0.433
     displayManaCost: 0.615
     displayDamageLabel: "\uC911\uAC04"
     displayAimTimeLabel: "\uB192\uC74C"
-    displayRangeLabel: "\uB0AE\uC74C"
+    displayRangeLabel: "\uC911\uAC04"
     displayManaCostLabel: "\uC911\uAC04"
     displayCategory: "\uC9C0\uC6D0"
     displayCastType: "\uB85D\uC628"
@@ -1132,13 +1140,13 @@ MonoBehaviour:
     allyHitscanRadius: 0
     festivalSong: {fileID: 0}
     festivalSongVolume: 0
-    range: 50
+    range: 130
     damage: 30
     hitStunSeconds: 0
     knockbackForce: 0
     movementMultiplier: 1
     effectDuration: 4
-    radius: 10
+    radius: 15
     activationDelay: 0
     placementDistance: 0
     requiresTarget: 1
@@ -1211,7 +1219,7 @@ MonoBehaviour:
     channelTickSeconds: 0.1
     autoAimHalfAngle: 20
     lockOnCompleteVfxPrefab: {fileID: 4342024951693666987, guid: 388dc7d0f9dcf4e7ab5cd19a0aa88af6, type: 3}
-    projectileVfxPrefab: {fileID: 5912344974454636654, guid: 403bb8b29ab6fbb46b1f4b7333a9cfec, type: 3}
+    projectileVfxPrefab: {fileID: 0}
     secondaryProjectileVfxPrefab: {fileID: 5912344974454636654, guid: 403bb8b29ab6fbb46b1f4b7333a9cfec, type: 3}
     impactVfxPrefab: {fileID: 4186470608034871016, guid: 104d74e12646dae47a090f8bc732aeb4, type: 3}
     castVfxPrefab: {fileID: 4186470608034871016, guid: 5d754b1d818037d4da92b879c18838cc, type: 3}
@@ -1479,6 +1487,10 @@ MonoBehaviour:
     beamVfxPrefab: {fileID: 5912344974454636654, guid: 83f8c9cbe221fca4eaae68c50efd83d3, type: 3}
     beamMaterial: {fileID: 2100000, guid: 82b56ab48ebda7a4f84bf60601d4fcae, type: 2}
     vfxLifetime: 1.5
+    impactVfxScale: 1.3
+    impactHoldSeconds: 0.12
+    impactFadeSeconds: 0.6
+    impactFadePlaybackSpeed: 0.35
     utilityVfxPrefab: {fileID: 0}
     flareVfxBackOffset: 0
     flareVfxSpeed: 0
@@ -2292,7 +2304,7 @@ MonoBehaviour:
     displayCategory: 
     displayCastType: 
     displayFeatures: 
-    apCost: 50
+    apCost: 0
     cooldownSeconds: 8
     lockChargeSeconds: 0.8
     castSeconds: 0
@@ -2322,11 +2334,12 @@ MonoBehaviour:
     flareSpreadAngle: 0
     flareInterceptRadius: 0
     flareSpreadSeconds: 0
-    rainManaPerSecond: 5
+    rainManaPerSecond: 10
     rainManaPerCircle: 25
     rainManaPerTarget: 50
     rainMaxCircles: 16
     rainBladeInterval: 0.06
+    rainDamagePerMana: 1
     rainCircleVfxPrefab: {fileID: 575105189756329235, guid: 228432bee3aa4e9da1c19f2048cf0d1e, type: 3}
     rainFocusSpeed: 250
     rainFocusMinRadius: 0.3

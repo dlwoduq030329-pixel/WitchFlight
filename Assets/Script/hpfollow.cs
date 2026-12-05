@@ -155,6 +155,7 @@ public sealed partial class hpfollow : MonoBehaviour
         UpdateEnemyHalo();
         UpdateNickname();
         UpdateTeamHealthColor();
+        UpdateWoundDisplay();
 
         if (!healthDirty) return;
         healthDirty = false;

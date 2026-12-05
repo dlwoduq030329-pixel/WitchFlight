@@ -113,6 +113,8 @@ public sealed class ProjectilePredictionView : MonoBehaviour
         if (view.content == null)
         {
             if (entry.focusedBlade) view.content = view.CreateFocusedSword(root.transform);
+            // Curse fires a black seed when no projectile prefab is assigned.
+            else if (entry.magic == MagicType.Curse) view.content = CurseSeedModel.Create(root.transform);
             else
             {
             bool mine = entry.effect == MagicEffectKind.Mine;
@@ -142,7 +144,6 @@ public sealed class ProjectilePredictionView : MonoBehaviour
         return view;
     }
 
-    private static Mesh focusedSwordMesh;
     private GameObject CreateFocusedSword(Transform parent)
     {
         if (focusedSword != null)
@@ -151,32 +152,9 @@ public sealed class ProjectilePredictionView : MonoBehaviour
             focusedSword.SetActive(true);
             return focusedSword;
         }
-        var sword = new GameObject("Focused blade");
-        focusedSword = sword;
-        sword.transform.SetParent(parent, false);
-        focusedSwordMaterial = CombatPresentation.CreateEffectMaterial(new Color(.65f, .35f, 1f));
-        if (focusedSwordMesh == null)
-        {
-            focusedSwordMesh = new Mesh { name = "Focused sword shared mesh" };
-            focusedSwordMesh.vertices = new[] {
-                new Vector3(-.25f,0,0), new Vector3(0,.06f,0), new Vector3(.25f,0,0), new Vector3(0,-.06f,0),
-                new Vector3(0,0,1.5f), new Vector3(0,0,-.8f) };
-            focusedSwordMesh.triangles = new[] { 0,1,4,1,2,4,2,3,4,3,0,4, 1,0,5,2,1,5,3,2,5,0,3,5 };
-            focusedSwordMesh.RecalculateNormals(); focusedSwordMesh.RecalculateBounds();
-        }
-        sword.AddComponent<MeshFilter>().sharedMesh = focusedSwordMesh;
-        sword.AddComponent<MeshRenderer>().sharedMaterial = focusedSwordMaterial;
-        void Part(string label, Vector3 position, Vector3 scale)
-        {
-            var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            part.name = label; var collider = part.GetComponent<Collider>(); collider.enabled = false; Destroy(collider);
-            part.transform.SetParent(sword.transform, false);
-            part.transform.localPosition = position; part.transform.localScale = scale;
-            part.GetComponent<Renderer>().sharedMaterial = focusedSwordMaterial;
-        }
-        Part("Guard", new Vector3(0,0,-.75f), new Vector3(.7f,.1f,.12f));
-        Part("Grip", new Vector3(0,0,-1f), new Vector3(.1f,.1f,.5f));
-        return sword;
+        // Blade focus swords fly as the same wuxia dao that was summoned around the caster.
+        focusedSword = DaoSwordModel.Create(parent);
+        return focusedSword;
     }
 
     public void ConfirmImpact()

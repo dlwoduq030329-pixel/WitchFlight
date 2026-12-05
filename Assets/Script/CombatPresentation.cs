@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 
 // Local presentation only. Damage, stealth and projectile hits remain host-authoritative.
 [DisallowMultipleComponent]
-public sealed class CombatPresentation : MonoBehaviour
+public sealed partial class CombatPresentation : MonoBehaviour
 {
     [SerializeField, Min(0.1f)] private float deathFadeSeconds = 2f;
     [SerializeField, Min(0.01f)] private float hitFlashSeconds = 0.18f;
@@ -108,6 +108,15 @@ public sealed class CombatPresentation : MonoBehaviour
         new StatusEffectVfxBinding { status = StatusEffectType.Healing },
         new StatusEffectVfxBinding { status = StatusEffectType.Wound }
     };
+    [Header("빙결(감속) 오라 등장 / 사라짐")]
+    [Tooltip("빙결 오라가 처음 나타날 때 순간적으로 커지는 최대 배율. 이후 원래 크기로 돌아옵니다.")]
+    [SerializeField, Min(1f)] private float slowAuraPopScale = 1.35f;
+    [Tooltip("빙결 오라가 커졌다가 원래 크기로 돌아오는 시간(초).")]
+    [SerializeField, Min(0f)] private float slowAuraPopSeconds = .16f;
+    [Tooltip("감속이 끝난 뒤 빙결 오라가 희미해지며 작아지는 시간(초). 0이면 즉시 사라집니다.")]
+    [SerializeField, Min(0f)] private float slowAuraFadeSeconds = .45f;
+    [Tooltip("사라질 때 마지막 크기 배율.")]
+    [SerializeField, Range(0f, 1f)] private float slowAuraFadeEndScale = .35f;
 
     [System.Serializable]
     private sealed class StatusEffectVfxBinding
@@ -182,6 +191,7 @@ public sealed class CombatPresentation : MonoBehaviour
     {
         // Unity native objects cannot be created from MonoBehaviour field initializers.
         block = new MaterialPropertyBlock();
+        RegisterStatusVfxTemplate();
         owner = GetComponent<Player>();
         if (owner != null && GetComponent<CombatAudioFeedback>() == null)
             gameObject.AddComponent<CombatAudioFeedback>();
@@ -534,6 +544,7 @@ public sealed class CombatPresentation : MonoBehaviour
 
     private void UpdateStatusEffectVfx()
     {
+        if (!statusVfxAuthored) AdoptStatusVfxTemplate();
         if (statusEffectVfxViews == null) return;
         bool gameplay = owner != null && BattleManager.Instance != null && BattleManager.Instance.IsGameplayActive;
         foreach (StatusEffectVfxBinding view in statusEffectVfxViews)
@@ -541,7 +552,14 @@ public sealed class CombatPresentation : MonoBehaviour
             if (view == null) continue;
             if (!gameplay || !owner.HasStatusEffect(view.status))
             {
-                ClearStatusEffectVfxView(view);
+                // The freeze aura fades and shrinks away instead of vanishing when the slow ends.
+                if (gameplay && view.status == StatusEffectType.Slow && view.instance != null && view.instance.activeSelf)
+                {
+                    VfxLinger.FadeOut(view.instance, slowAuraFadeSeconds, slowAuraFadeEndScale);
+                    view.instance = null;
+                    view.spawnAttempted = false;
+                }
+                else ClearStatusEffectVfxView(view);
                 continue;
             }
             if (!view.spawnAttempted && view.vfxPrefab != null)
@@ -555,6 +573,8 @@ public sealed class CombatPresentation : MonoBehaviour
                     view.instance.transform.localRotation = Quaternion.Euler(view.localEulerAngles);
                     view.instance.transform.localScale *= Mathf.Max(0.01f, view.scale);
                     RearThreatCamera.ExcludeLocalEffect(view.instance, owner);
+                    // The freeze aura snaps open past its size, then settles.
+                    if (view.status == StatusEffectType.Slow) VfxLinger.Pop(view.instance, slowAuraPopScale, slowAuraPopSeconds);
                 }
             }
             if (view.instance == null) continue;
@@ -746,7 +766,15 @@ public sealed class CombatPresentation : MonoBehaviour
         GameObject view = InstantiateVfx(stats.impactVfxPrefab, position, Quaternion.identity, null, owner, empowered);
         RearThreatCamera.ExcludeLocalEffect(view, owner);
         if(empowered) VisionEmpoweredVisual.Apply(view);
-        if (view != null) MagicVfxPool.Release(view, Mathf.Max(0.05f, stats.vfxLifetime));
+        // Tables may enlarge an impact and let it linger, fading out before it returns to the pool.
+        if (view != null && stats.impactFadeSeconds > 0f)
+            VfxLinger.Linger(view, stats.impactVfxScale > 0f ? stats.impactVfxScale : 1f, stats.impactHoldSeconds, stats.impactFadeSeconds,
+                stats.impactFadePlaybackSpeed > 0f ? stats.impactFadePlaybackSpeed : 1f);
+        else if (view != null)
+        {
+            if (stats.impactVfxScale > 0f) view.transform.localScale *= stats.impactVfxScale;
+            MagicVfxPool.Release(view, Mathf.Max(0.05f, stats.vfxLifetime));
+        }
         else SpawnPulse(position, empowered ? VisionEmpowerment.Color : MagicColor(magic), stats.radius > 0f ? stats.radius * 2f : 1.25f, 0.3f, owner);
     }
 

@@ -58,10 +58,9 @@ public static class PerkEffects
             case PerkId.StormPrecision: s.stormSpreadAngle *= 1f - Mathf.Clamp01(a); break;
             case PerkId.RainCharge: s.rainManaPerSecond = a; break;
             case PerkId.RainPursuit:
+                // Keeps the lock-on and homing of the base spell: summoned swords fly at the locked target.
                 s.focusedBlade = true;
-                s.requiresTarget = s.requiresFullLock = false;
-                s.apCost = s.castSeconds = s.lockChargeSeconds = s.projectileTurnSpeed = 0f;
-                s.projectileSpeed = Mathf.Max(1f, s.rainFocusSpeed);
+                s.apCost = s.castSeconds = 0f;
                 break;
             case PerkId.TimeRadius: s.radius *= 1f + a; break;
             case PerkId.TimeHealing: s.timeHealingPerSecond = a; break;
@@ -69,16 +68,15 @@ public static class PerkEffects
             case PerkId.FestivalSpeed: case PerkId.FestivalGuard: break;
         }
     }
+    // One summoned sword: damage = the MP that formed it × perk amount. It homes like a blade rain shot.
     public static MagicStatEntry FocusBladeShot(MagicStatEntry s, float spent, float budget)
     {
         s.focusedBlade = true;
         s.focusedBladeCharge = budget > 0f ? Mathf.Clamp01(spent / budget) : 0f;
-        s.requiresTarget = s.requiresFullLock = false;
-        s.apCost = s.castSeconds = s.projectileTurnSpeed = 0f;
+        s.requiresTarget = s.requiresFullLock = true;
+        s.apCost = s.castSeconds = 0f;
         s.effect = MagicEffectKind.DirectDamage;
-        s.projectileSpeed = Mathf.Max(1f, s.rainFocusSpeed);
-        s.damage = Mathf.Max(0f, s.perkSecond?.secondaryAmount ?? 40f) +
-            Mathf.Max(0f, spent) * Mathf.Max(0f, s.perkSecond?.amount ?? .8f);
+        s.damage = Mathf.Max(0f, spent) * Mathf.Max(0f, s.perkSecond?.amount ?? 2f);
         s.projectileRadius = Mathf.Lerp(s.rainFocusMinRadius, s.rainFocusMaxRadius, s.focusedBladeCharge);
         s.projectileVfxPrefab = s.rainFocusProjectilePrefab;
         return s;

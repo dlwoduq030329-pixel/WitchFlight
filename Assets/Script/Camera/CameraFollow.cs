@@ -532,6 +532,8 @@ public partial class CameraFollow : MonoBehaviour
         lockOnPreviewBaselinePosition = rawPosition + rawRotation * (displayOffset * modelScale);
         displayOffset = ApplyLockOnPreviewOffset(displayOffset, !boundaryReturnBlending &&
             BattleManager.Instance != null && BattleManager.Instance.IsGameplayActive);
+        // Position-only turn lag/orbit; the view rotation below stays on the aim.
+        displayOffset = ApplyTurnFeelOffset(displayOffset, canKick && !IsFreeLooking, snap);
         displayOffset *= modelScale;
         Vector3 desiredPosition = rawPosition + rawRotation * displayOffset;
         if (boundaryReturnBlending)
@@ -558,8 +560,8 @@ public partial class CameraFollow : MonoBehaviour
         {
             turnRollFrame = Time.frameCount;
             float wanted = canKick && !IsFreeLooking && turnBankSource != null
-                ? turnBankSource.NormalizedBank * turnRollDegrees : 0f;
-            turnRoll = Mathf.Lerp(turnRoll, wanted, GetExponentialBlend(turnRollResponse));
+                ? EvaluateTurnRollTarget() : 0f;
+            turnRoll = Mathf.Lerp(turnRoll, wanted, GetExponentialBlend(CurrentTurnRollResponse));
         }
         // Roll only around the view's forward axis: forward aim and camera position stay fixed.
         transform.SetPositionAndRotation(desiredPosition, rawRotation * Quaternion.Euler(0f, 0f, turnRoll));

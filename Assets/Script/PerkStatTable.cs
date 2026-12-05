@@ -30,11 +30,11 @@ public sealed class PerkDefinition
     public Sprite icon;
     [Tooltip("비율은 0.2 = 20%. 정수 효과는 HP/초/피해량. 각 항목의 설명을 참고하세요.")]
     [Min(0f)] public float amount;
-    [Tooltip("보조 값. 불꽃: MP 할인, 사역마: 공격 간격 감소, 확장렌즈: 피해 보너스, 칼날 집중: 기본 피해.")]
+    [Tooltip("보조 값. 불꽃: MP 할인, 사역마: 공격 간격 감소, 확장렌즈: 피해 보너스, 칼날 집중: 검 하나를 소환하는 마나.")]
     [Min(0f)] public float secondaryAmount;
     [Tooltip("화상 지속 / 얼음 연계 창 / 정화 보호 / 연속 명중 창 / 마나 환급 쿨타임(초).")]
     [Min(0f)] public float seconds;
-    [Tooltip("얼음: 채널 보너스 길이(초), 천둥: 중심 반경 비율, 열 집중: 연속 피해 시간(초), 칼날 집중: 최대 MP 대비 충전 비율.")]
+    [Tooltip("얼음: 채널 보너스 길이(초), 천둥: 중심 반경 비율, 열 집중: 연속 피해 시간(초), 칼날 집중: 최대 검 개수.")]
     [Min(0f)] public float condition;
 }
 
@@ -133,7 +133,7 @@ public sealed class PerkStatTable : ScriptableObject
         D(PerkId.StormCount,"쏟아지는 마탄","발사하는 마탄이 {amount}발로 증가.",40f),
         D(PerkId.StormPrecision,"집중 사격","마탄의 탄퍼짐 {percent}% 감소.",0.5f),
         D(PerkId.RainCharge,"급속 충전","차징 중 초당 마나 소모량이 {amount}로 증가.",20f),
-        D(PerkId.RainPursuit,"칼날 집중","누르는 동안 최대 마나의 50%까지 충전하고, 놓으면 에임 방향으로 검 하나를 발사합니다. 피해 {secondary} + 소모 마나 × {amount}. 충전량에 따라 크기·판정 증가, 헤드샷 2배.",.8f,0f,40f,.5f),
+        D(PerkId.RainPursuit,"칼날 집중","마나 {secondary}당 검 소환(최대 {condition}개), 놓으면 록온 대상에 발사. 검당 소모 마나의 {percent}% 피해, 남은 마나 환급.",2f,0f,30f,3f),
         D(PerkId.TimeRadius,"확장된 시간","시간 역장의 반지름 {percent}% 증가.",0.3f),
         D(PerkId.TimeHealing,"회복의 시간","역장 내부 아군의 체력을 초당 {amount} 회복. 역장끼리 중첩되지 않음.",10f),
         D(PerkId.FestivalSpeed,"축제 준비","회복받은 아군은 영역 내부에서 이동속도 {percent}% 증가.",.2f),

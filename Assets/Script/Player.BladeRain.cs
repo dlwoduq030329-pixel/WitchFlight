@@ -10,7 +10,6 @@ public partial class Player
     [Networked] public bool RainFocused { get; private set; }
     [Networked] public float RainChargeBudget { get; private set; }
     [Networked] public bool RainEmpowered { get; private set; }
-    private bool rainFullCue;
     [Networked] public int RainTargetCount { get; private set; }
     [Networked] public int RainTargetRevision { get; private set; }
     [Networked, Capacity(RainTargetCapacity)] private NetworkArray<NetworkId> RainTargets => default;
@@ -22,6 +21,16 @@ public partial class Player
     private TickTimer rainNextWave;
     private bool rainNeedsRelease;
     private BladeRainVisual rainVisual;
+    private FocusedBladeVisual focusVisual;
+    // Blade focus (second perk) reuses RainCircleMana/RainCircleLimit as mana per summoned sword and sword cap.
+    public int FocusBladeCount => !networkSpawned || !RainFocused || !RainCharging ? 0
+        : Mathf.Clamp(Mathf.FloorToInt((RainManaSpent + .0001f) / Mathf.Max(1f, RainCircleMana)), 0, Mathf.Max(1, RainCircleLimit));
+    public int FocusBladeCapacity => networkSpawned && RainFocused ? Mathf.Max(1, RainCircleLimit) : 0;
+    public Vector3 FocusBladePosition(int index, int capacity)
+    {
+        float t = capacity <= 1 ? 0f : index / (capacity - 1f) * 2f - 1f;
+        return MagicCastPosition + transform.rotation * new Vector3(t * 1.3f, .5f + (1f - Mathf.Abs(t)) * .4f, -.5f);
+    }
     public bool IsRainCharging => networkSpawned && RainCharging;
     public int RainCircleCount => !networkSpawned || RainFocused ? 0 : RainFiring ? RainVolleyCircles : RainCharging
         ? Mathf.Clamp(Mathf.FloorToInt((RainManaSpent + .0001f) / Mathf.Max(1f, RainCircleMana)), 0, Mathf.Clamp(RainCircleLimit,2,16)) : 0;
@@ -36,7 +45,7 @@ public partial class Player
         if (!held) rainNeedsRelease = false;
         if (rainNeedsRelease) return;
         if (RainCharging ? RainFocused : SelectedMagicStats.focusedBlade)
-        { ProcessFocusedBlade(held, released); return; }
+        { ProcessFocusedBlade(input, held, released); return; }
         if (!RainCharging)
         {
             if (!held || TimerIsActive(MagicCooldowns[(int)MagicType.BladeRain])) return;
@@ -68,45 +77,69 @@ public partial class Player
         if (NowAp <= reserve+.0001f) FireBladeRain(true);
         else if (RainManaSpent+reserve >= maximum-.0001f) FireBladeRain(false);
     }
-    private void ProcessFocusedBlade(bool held, bool released)
+    // Second perk: lock on, then every perk-defined MP chunk spent while held summons one sword (up to the cap).
+    // Release sends every sword homing at the locked target; MP that never became a sword is refunded.
+    private void ProcessFocusedBlade(NetworkInputData input, bool held, bool released)
     {
         if (!RainCharging)
         {
             if (!held || TimerIsActive(MagicCooldowns[(int)MagicType.BladeRain]) || !magicProjectilePrefab.IsValid) return;
+            SetInputLockTarget(input.lockTarget); UpdateLockCharge();
+            if (!IsFullyLocked) return;
             rainStats = SelectedMagicStats;
-            ClearLockTargetInternal(false);
             RainFocused = RainCharging = true;
-            RainManaSpent = 0f; RainTargetCount = 0; rainFullCue = false;
-            // Snapshot maximum MP at the start; spending MP never moves the charge goalposts.
-            RainChargeBudget = Mathf.Max(0f, MaxAp) * Mathf.Clamp01(rainStats.perkSecond?.condition ?? .5f);
+            RainManaSpent = 0f; RainVolleyStep = 0;
+            RainTargetCount = 1; RainTargets.Set(0, LockTargetId); RainTargetRevision++;
+            RainCircleMana = Mathf.Max(1f, rainStats.perkSecond?.secondaryAmount ?? 30f);
+            RainCircleLimit = Mathf.Clamp(Mathf.RoundToInt(rainStats.perkSecond?.condition ?? 3f), 1, 8);
+            RainChargeBudget = RainCircleMana * RainCircleLimit;
         }
+        else PruneRainTargets(input);
+        if (RainTargetCount == 0) { RefundFocusedBlade(RainManaSpent); CancelBladeRain(); return; }
+        LockTargetId = RainTargets[0]; IsFullyLocked = true;
         if (released) { FireFocusedBlade(); return; }
         if (!held) return;
         float charge = Mathf.Min(Mathf.Max(0f, rainStats.rainManaPerSecond) * Runner.DeltaTime,
             Mathf.Max(0f, NowAp), Mathf.Max(0f, RainChargeBudget - RainManaSpent));
         NowAp -= charge; RainManaSpent += charge;
         LockProgress = RainChargeBudget > 0f ? Mathf.Clamp01(RainManaSpent / RainChargeBudget) : 0f;
-        if (!rainFullCue && RainChargeBudget > 0f && RainManaSpent >= RainChargeBudget - .0001f)
-        {
-            rainFullCue = true;
-            RPC_PresentLockComplete(MagicType.BladeRain);
-        }
-        // Full charge or empty MP stays held until release; no extra release cost.
+        // Each summoned sword plays its own "ching" in FocusedBladeVisual. Full charge or empty MP stays held until release.
+    }
+    private void RefundFocusedBlade(float amount)
+    {
+        if (amount > 0f) NowAp = Mathf.Min(Mathf.Max(0f, MaxAp), NowAp + amount);
     }
     private void FireFocusedBlade()
     {
-        MagicStatEntry shotStats = PerkEffects.FocusBladeShot(rainStats, RainManaSpent, RainChargeBudget);
-        Vector3 aim = IsFiniteDirection(castAimDirection) && castAimDirection.sqrMagnitude > .001f
-            ? castAimDirection.normalized : transform.forward;
-        Vector3 origin = MagicCastPosition;
+        int swords = FocusBladeCount, capacity = FocusBladeCapacity;
+        float swordMana = Mathf.Max(1f, RainCircleMana);
+        RefundFocusedBlade(RainManaSpent - swords * swordMana);
+        NetworkId id = RainTargets[0];
+        Player victim = null; MagicProjectile summon = null;
+        if (Runner.TryFindObject(id, out var obj) && obj != null && obj.IsValid)
+        { victim = obj.GetComponent<Player>(); summon = obj.GetComponent<MagicProjectile>(); }
+        bool valid = victim != null ? victim.IsTargetableBy(this) : summon != null && summon.IsSummonEnemyOf(this);
+        if (swords <= 0 || !valid)
+        {
+            if (swords > 0) RefundFocusedBlade(swords * swordMana);
+            CancelBladeRain(); rainNeedsRelease = true; return;
+        }
+        MagicStatEntry shotStats = PerkEffects.FocusBladeShot(rainStats, swordMana, 0f);
         PrepareVisionBooks(ref shotStats);
         LastCastMagic = MagicType.BladeRain; CastSequence++;
         shotStats.perkCast = CastSequence; shotStats.perkAttacker = ParticipantRef;
         shotStats.titleCastId = PlayerData.FindPerkData(Runner, ParticipantRef)?.RecordTitleCast(MagicType.BladeRain, false) ?? 0;
-        Runner.Spawn(magicProjectilePrefab, origin, Quaternion.LookRotation(aim), ParticipantRef,
-            onBeforeSpawned: (_, obj) => obj.GetComponent<MagicProjectile>().Initialize(this, null, shotStats, aim));
+        Vector3 targetPoint = victim != null ? victim.LockAimPoint : summon.transform.position;
+        for (int i = 0; i < swords; i++)
+        {
+            Vector3 origin = FocusBladePosition(i, capacity);
+            Vector3 aim = targetPoint - origin;
+            aim = aim.sqrMagnitude < .001f ? transform.forward : aim.normalized;
+            var shot = Runner.Spawn(magicProjectilePrefab, origin, Quaternion.LookRotation(aim), ParticipantRef);
+            if (shot != null) shot.GetComponent<MagicProjectile>().Initialize(this, victim, shotStats, aim, 0, victim == null ? id : default);
+        }
         MagicCooldowns.Set((int)MagicType.BladeRain, TickTimer.CreateFromSeconds(Runner, Mathf.Max(0f, rainStats.cooldownSeconds)));
-        PresentCast(MagicType.BladeRain, origin, origin + aim,shotStats.visionBooksEmpowered);
+        PresentCast(MagicType.BladeRain, MagicCastPosition, targetPoint, shotStats.visionBooksEmpowered);
         CancelBladeRain();
         rainNeedsRelease = true;
     }
@@ -136,7 +169,7 @@ public partial class Player
         ClearLockTargetInternal(false);
         if(RainManaSpent<=0f) { CancelBladeRain(); return; }
         RainVolleyCircles=Mathf.Clamp(Mathf.FloorToInt((RainManaSpent+.0001f)/Mathf.Max(1f,rainStats.rainManaPerCircle)),1,16);
-        rainStats.damage = RainManaSpent * .5f;
+        rainStats.damage = RainManaSpent * rainStats.rainDamagePerMana;
         PrepareVisionBooks(ref rainStats);
         RainEmpowered=rainStats.visionBooksEmpowered;
         RainFiring=true; RainVolleyStep=0;
@@ -191,7 +224,7 @@ public partial class Player
         ClearLockTargetInternal(false);
         RainCharging=RainFiring=false; RainTargetCount=0; RainManaSpent=0; RainVolleyCircles=0;
         RainEmpowered=false;
-        RainFocused=false; RainChargeBudget=0f; rainFullCue=false;
+        RainFocused=false; RainChargeBudget=0f;
         RainTargetRevision++; rainNeedsRelease=previousButtons.IsSet(PlayerInputButton.Lock);
     }
     private void RenderBladeRain()
@@ -202,5 +235,11 @@ public partial class Player
             rainVisual.transform.SetParent(transform,false); rainVisual.Initialize(this);
         }
         if(rainVisual!=null) rainVisual.Refresh();
+        if(FocusBladeCount>0 && focusVisual==null)
+        {
+            focusVisual=new GameObject("Blade focus swords").AddComponent<FocusedBladeVisual>();
+            focusVisual.transform.SetParent(transform,false); focusVisual.Initialize(this);
+        }
+        if(focusVisual!=null) focusVisual.Refresh();
     }
 }

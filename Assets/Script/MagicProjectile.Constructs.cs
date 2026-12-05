@@ -235,7 +235,7 @@ public partial class MagicProjectile
             if (areaVisual == null)
             {
                 areaVisual = MagicAreaVisual.Create(PresentationStats.areaWarningVfxPrefab,"Thunder confirmed area", VisionEmpowered);
-                if(VisionEmpowered) VisionEmpoweredVisual.Apply(areaVisual.gameObject,1f);
+                if(VisionEmpowered && !areaVisual.UsesBuiltInBoundary) VisionEmpoweredVisual.Apply(areaVisual.gameObject,1f);
                 MagicAreaVisual.ThunderFlash(transform.position, ConstructRadius, PresentationStats);
             }
             bool friendly = Player.LocalPlayer != null && Player.LocalPlayer.Object != null && Player.LocalPlayer.Object.IsValid &&

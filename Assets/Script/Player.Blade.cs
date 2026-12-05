@@ -77,4 +77,8 @@ public partial class Player
         WoundHealingMultiplier = multiplier;
     }
 
+    // Display only: share of healing currently blocked by a wound (0 = none, .5 = curse, 1 = fully blocked).
+    public float WoundHealingReduction => networkSpawned && Object != null && Object.IsValid && TimerIsActive(WoundTimer)
+        ? 1f - Mathf.Clamp01(WoundHealingMultiplier) : 0f;
+
 }

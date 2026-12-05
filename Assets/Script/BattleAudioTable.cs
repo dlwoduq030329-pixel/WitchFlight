@@ -16,7 +16,7 @@ public enum BattleSound
     EnvironmentHit, ManaBuffZone, WaitingRoomDrink, WaitingRoomFootsteps, WaitingRoomKick
 }
 
-public enum MagicSound { LockComplete, Cast, ProjectileLoop, Impact, ChannelLoop, ChannelEnd, FollowUp, AreaWarning, SummonAttack, EffectLoop }
+public enum MagicSound { LockComplete, Cast, ProjectileLoop, Impact, ChannelLoop, ChannelEnd, FollowUp, AreaWarning, SummonAttack, EffectLoop, SwordSummon }
 
 [Serializable]
 public sealed class BattleSoundCue
@@ -68,6 +68,8 @@ public sealed class MagicSoundEntry
     public BattleSoundCue areaWarning = new();
     public BattleSoundCue summonAttack = new();
     public BattleSoundCue effectLoop = new();
+    [Tooltip("칼날비 칼날 집중: 검이 하나 소환될 때마다 재생됩니다.")]
+    public BattleSoundCue swordSummon = new();
 
     public BattleSoundCue Get(MagicSound sound) => sound switch
     {
@@ -75,7 +77,8 @@ public sealed class MagicSoundEntry
         MagicSound.ProjectileLoop => projectileLoop, MagicSound.Impact => impact,
         MagicSound.ChannelLoop => channelLoop, MagicSound.ChannelEnd => channelEnd,
         MagicSound.FollowUp => followUp, MagicSound.AreaWarning => areaWarning,
-        MagicSound.SummonAttack => summonAttack, MagicSound.EffectLoop => effectLoop, _ => null
+        MagicSound.SummonAttack => summonAttack, MagicSound.EffectLoop => effectLoop,
+        MagicSound.SwordSummon => swordSummon, _ => null
     };
 }
 

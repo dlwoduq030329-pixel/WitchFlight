@@ -14355,6 +14355,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d94b7899e3699b842a8e0b0e773bd893, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  battleChangeMaterial: 0
   deathMatchStatePrefab:
     RawGuidValue: 13f515efa77a4c4da362a442e2fce727
   deathMatchRegion: kr
@@ -355598,6 +355599,7 @@ MonoBehaviour:
   categoryText: {fileID: 3525606405991511730}
   castTypeText: {fileID: 7391651306251817532}
   featuresText: {fileID: 0}
+  descriptionLineLength: 28
   damageSlider: {fileID: 7173895296288791727}
   aimTimeSlider: {fileID: 7321180941370465437}
   rangeSlider: {fileID: 6378828322559840761}
@@ -355609,6 +355611,10 @@ MonoBehaviour:
   perkTable: {fileID: 11400000, guid: 26a08712a9f8258cdae35dbe4cb1a8f4, type: 2}
   perk1DescriptionText: {fileID: 0}
   perk2DescriptionText: {fileID: 0}
+  perkDescriptionLineLength: 32
+  stackPerkDescriptions: 1
+  ratingMediumFrom: 0.33333334
+  ratingHighFrom: 0.6666667
 --- !u!224 &5704841113115913206
 RectTransform:
   m_ObjectHideFlags: 0

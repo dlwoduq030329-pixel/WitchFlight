@@ -29,6 +29,16 @@ public sealed class VisionBookSettings : ScriptableObject
     [Min(.1f)] public float chargedEnergyRiseSpeed = 1.6f;
     [Min(.01f)] public float chargedEnergyWidth = .7f;
     [ColorUsage(false, true)] public Color chargedAuraColor = new Color(.58f,.18f,1f,1f);
+    [Tooltip("몸에서 흘러나오는 에너지 줄기가 초당 생기는 수.")]
+    [Min(0f)] public float chargedStrandRate = 22f;
+    [Tooltip("흐르는 에너지 줄기의 두께.")]
+    [Min(.01f)] public float chargedStrandWidth = .15f;
+    [Tooltip("이 속도(m/s) 이상으로 움직이면 에너지가 이동 반대 방향으로 완전히 흐릅니다. 느릴수록 위로 피어오릅니다.")]
+    [Min(.1f)] public float chargedFlowFullSpeed = 18f;
+    [Tooltip("움직일 때 에너지가 흐르는 속도 배율. 클수록 줄기가 길게 휘날립니다.")]
+    [Min(1f)] public float chargedFlowMoveSpeedMultiplier = 2.2f;
+    [Tooltip("에너지 줄기가 좌우로 일렁이는 폭(m/s).")]
+    [Min(0f)] public float chargedStrandSway = .6f;
     [Min(.1f)] public float pageLightRange = 4f;
     [Header("Charged wand focus")]
     [Min(.01f)] public float wandFocusRadius = .24f;
