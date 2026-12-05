@@ -29,7 +29,8 @@ public sealed class CharacterPostProcessExclusionFeature : ScriptableRendererFea
         var camera = data.cameraData.camera;
         if (material == null || !data.cameraData.postProcessEnabled ||
             data.cameraData.renderType != CameraRenderType.Base || camera.cameraType != CameraType.Game ||
-            SceneManager.GetActiveScene().name != "Battle" || CharacterPostProcessExclusion.Active.Count == 0) return;
+            (SceneManager.GetActiveScene().name != "Battle" && !BattleChangeMaterialScene.IsScene(SceneManager.GetActiveScene().name)) ||
+            CharacterPostProcessExclusion.Active.Count == 0) return;
         foreach (var character in CharacterPostProcessExclusion.Active)
             if (character != null) character.Prepare();
         restore.profile = characterProfile;

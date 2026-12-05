@@ -73,6 +73,9 @@ public partial class NetworkGameManager : MonoBehaviour, INetworkRunnerCallbacks
         bool nightAvailable = battleNight && nightIndex >= 0;
         if (battleNight && !nightAvailable)
             Debug.LogWarning("밤 전투 씬이 빌드 목록에 없어 Battle 씬을 사용합니다.", this);
+        int changeMaterialIndex = ChangeMaterialBattleSceneIndex();
+        if (changeMaterialIndex >= 0)
+            return ChooseBattleSceneWithChangeMaterial(nightAvailable ? nightIndex : -1, changeMaterialIndex);
         if (battle && nightAvailable) return UnityEngine.Random.Range(0, 2) == 0 ? battleSceneIndex : nightIndex;
         if (nightAvailable) return nightIndex;
         if (!battle && !battleNight)
@@ -1145,7 +1148,7 @@ public partial class NetworkGameManager : MonoBehaviour, INetworkRunnerCallbacks
         // Joining clients (including late joiners) adopt the host-loaded scene, never draw locally.
         int nightSceneIndex = SceneUtility.GetBuildIndexByScenePath(NightBattleScenePath);
         if (!IsRaidMode && !IsRaceMode && sceneIndex >= 0 &&
-            (sceneIndex == battleSceneIndex || sceneIndex == nightSceneIndex))
+            (sceneIndex == battleSceneIndex || sceneIndex == nightSceneIndex || IsChangeMaterialBattleScene(sceneIndex)))
             selectedBattleSceneIndex = sceneIndex;
         IsBattleSceneLoaded = sceneIndex == MatchSceneIndex;
         if (sceneIndex != MatchSceneIndex)

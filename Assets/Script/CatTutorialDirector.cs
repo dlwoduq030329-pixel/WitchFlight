@@ -95,7 +95,7 @@ public sealed partial class CatTutorialDirector : MonoBehaviour
     }
     private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        if (!scene.IsValid() || (scene.name != "Battle" && scene.name != "Battle_Night" && scene.name != "Main" && scene.buildIndex != 0) || CatCompanionTable.Default == null) return;
+        if (!scene.IsValid() || (scene.name != "Battle" && scene.name != "Battle_Night" && !BattleChangeMaterialScene.IsScene(scene.name) && scene.name != "Main" && scene.buildIndex != 0) || CatCompanionTable.Default == null) return;
         foreach (var director in FindObjectsByType<CatTutorialDirector>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             if (director.gameObject.scene == scene) return;
         var host = new GameObject("WitchCat Tutorial & Companion");
@@ -120,7 +120,7 @@ public sealed partial class CatTutorialDirector : MonoBehaviour
     }
     private void Start()
     {
-        trainingScene = gameObject.scene.name == "Battle" || gameObject.scene.name == "Battle_Night";
+        trainingScene = gameObject.scene.name == "Battle" || gameObject.scene.name == "Battle_Night" || BattleChangeMaterialScene.IsScene(gameObject.scene.name);
         if (table == null) table = CatCompanionTable.Default;
         if (table == null) { enabled = false; return; }
         if (buttons != null) foreach (var binding in buttons)

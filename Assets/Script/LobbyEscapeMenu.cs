@@ -10,6 +10,10 @@ public sealed class LobbyEscapeMenu : MonoBehaviour
     public static bool IsOpen { get; private set; }
     private GameObject menu, settings;
     private readonly System.Collections.Generic.List<GameObject> exitPopups = new System.Collections.Generic.List<GameObject>();
+    // Tabs that open a panel outside LobbyMenuCanvas (AccountSetUI, DeveloperUI on robbyCanvas). That canvas is
+    // camera-space, so the overlay menu always covers it: hide the menu while such a panel is shown instead.
+    private readonly System.Collections.Generic.List<GameObject> sidePanels = new System.Collections.Generic.List<GameObject>();
+    private CanvasGroup menuGroup;
     private DOTweenAnimation[] entrance = System.Array.Empty<DOTweenAnimation>();
     private bool needsBind = true, menuWasVisible;
     private CursorLockMode savedLock;
@@ -40,6 +44,8 @@ public sealed class LobbyEscapeMenu : MonoBehaviour
         needsBind = false;
         menu = settings = null;
         exitPopups.Clear();
+        sidePanels.Clear();
+        menuGroup = null;
         entrance = System.Array.Empty<DOTweenAnimation>();
         for (int i = 0; i < SceneManager.sceneCount; i++)
         {
@@ -68,6 +74,13 @@ public sealed class LobbyEscapeMenu : MonoBehaviour
                     if (popup.transform.parent != menu.transform.parent) popup.transform.SetParent(menu.transform.parent, false);
                     exitPopups.Add(popup);
                 }
+        foreach (var button in menu.GetComponentsInChildren<Button>(true))
+            for (int i = 0; i < button.onClick.GetPersistentEventCount(); i++)
+                if (button.onClick.GetPersistentTarget(i) is GameObject panel && panel != menu &&
+                    !panel.transform.IsChildOf(menu.transform.parent) && !sidePanels.Contains(panel))
+                    sidePanels.Add(panel);
+        menuGroup = menu.GetComponent<CanvasGroup>();
+        if (menuGroup == null) menuGroup = menu.AddComponent<CanvasGroup>();
         var background = menu.transform.Find("Background");
         if (background != null) entrance = background.GetComponents<DOTweenAnimation>();
         foreach (var animation in entrance)
@@ -92,6 +105,20 @@ public sealed class LobbyEscapeMenu : MonoBehaviour
         canvas.overrideSorting = true;
         canvas.sortingOrder = 302;
         if (popup.GetComponent<GraphicRaycaster>() == null) popup.AddComponent<GraphicRaycaster>();
+    }
+    private GameObject ActiveSidePanel()
+    {
+        foreach (var panel in sidePanels)
+            if (panel != null && panel.activeInHierarchy) return panel;
+        return null;
+    }
+    // ESC acts like the panel's own back button, so its extra close steps (transition, RobbyUI) still run.
+    private static void CloseSidePanel(GameObject panel)
+    {
+        var back = panel.transform.Find("Theme/BackButton");
+        var button = back != null ? back.GetComponent<Button>() : null;
+        if (button != null && button.interactable) button.onClick.Invoke();
+        if (panel.activeSelf) panel.SetActive(false);
     }
     private void EnsureIndependentCanvas()
     {
@@ -151,16 +178,27 @@ public sealed class LobbyEscapeMenu : MonoBehaviour
         { IsOpen = false; return; }
         if (menu == null) return;
         foreach (var popup in exitPopups) RaiseAboveMenu(popup);
+        RaiseAboveMenu(settings);
+        GameObject sidePanel = ActiveSidePanel();
         // Before login the ESC menu (settings) must not open. Scenes without a LoginManager keep the old behaviour.
         bool loginBlocks = LoginManager.Instance != null && !LoginManager.Instance.IsLoggedIn;
         if (Input.GetKeyDown(KeyCode.Escape) && !MainRoomChatUI.BlocksLobbyInput && !loginBlocks)
         {
             if (settings != null && settings.activeInHierarchy)
             { settings.SetActive(false); menu.SetActive(true); }
+            else if (sidePanel != null)
+            { CloseSidePanel(sidePanel); menu.SetActive(true); sidePanel = ActiveSidePanel(); }
             else menu.SetActive(!menu.activeSelf);
         }
         bool visible = menu.activeInHierarchy;
-        bool open = visible || (settings != null && settings.activeInHierarchy);
+        bool open = visible || (settings != null && settings.activeInHierarchy) || sidePanel != null;
+        bool hideMenu = sidePanel != null;
+        if (menuGroup != null && menuGroup.blocksRaycasts == hideMenu)
+        {
+            menuGroup.alpha = hideMenu ? 0f : 1f;
+            menuGroup.interactable = !hideMenu;
+            menuGroup.blocksRaycasts = !hideMenu;
+        }
         if (open && !IsOpen) { savedLock = Cursor.lockState; savedVisible = Cursor.visible; }
         if (visible && !menuWasVisible) RestartEntrance();
         if (!visible && menuWasVisible)
